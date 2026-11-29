@@ -74,9 +74,14 @@
 
   // ------------------------------------------------------------ položaj na stazi (za mapu)
   // Pravi GPS položaji (Position.z) traže F1 TV, ali TimingData javlja svaki pređeni mini-sektor
-  // (Sectors[s].Segments[i].Status ≠ 0). Pamtimo poslednji pređeni mini-sektor i trenutak prolaska;
-  // mapa iz toga računa udeo pređenog kruga i do sledećeg mini-sektora klizi procenjenom brzinom.
-  const prog = {};   // broj vozača → { k: globalni indeks mini-sektora, at: vreme prolaska }
+  // (Sectors[s].Segments[i].Status ≠ 0, ~23 po krugu). Iz toga:
+  // - granice mini-sektora (udeo VREMENA kruga, kao `trackPositionTime` obrisa) se uče iz punih krugova
+  //   svih bolida (medijana); dok se ne nauče, sektor se deli po vremenima sektora, mini-sektori jednako;
+  // - brzina bolida = pređeni deo kruga kroz vreme u poslednjih ~20 s (sama prati safety car i boks);
+  // - prikaz (disp) ide glatko ka proceni i nikad unazad: greška se ispravlja postepeno (~1,2 s).
+  const prog = {};   // broj vozača → { k, laps, at, hist: [[laps, k, at]], lapStart, times: {k: at} }
+  const disp = {};   // broj vozača → { p: prikazani pređeni krugovi (neprekidno), t }
+  let segN = 0, learnObs = [], bestLapMs = Infinity;
   const items = (o) => (Array.isArray(o) ? o.map((v, i) => [String(i), v]) : Object.entries(o || {}));
   function segCounts() {
     for (const l of Object.values(state?.TimingData?.Lines || {})) {
@@ -88,22 +93,65 @@
   function noteSegments(data) {
     const counts = segCounts();
     if (!counts) return;
+    const N = counts.reduce((a, b) => a + b, 0);
+    if (N !== segN) { segN = N; learnObs = Array.from({ length: N }, () => []); bestLapMs = Infinity; for (const k in prog) delete prog[k]; }
     const off = counts.map((_, s) => counts.slice(0, s).reduce((a, b) => a + b, 0));
+    const now = Date.now();
     for (const [num, l] of Object.entries(data?.Lines || {})) {
-      let best = -1;
-      for (const [s, sec] of items(l?.Sectors)) {
-        for (const [i, seg] of items(sec?.Segments)) if (seg?.Status) best = Math.max(best, off[+s] + +i);
+      const set = [];
+      for (const [s, sec] of items(l?.Sectors)) for (const [i, seg] of items(sec?.Segments)) if (seg?.Status) set.push(off[+s] + +i);
+      if (!set.length) continue;
+      const p = prog[num];
+      if (!p) { prog[num] = { k: Math.max(...set), laps: 0, at: now, hist: [], lapStart: 0, times: {} }; continue; }
+      // Najdalji mini-sektor ispred trenutnog (do pola kruga); stari statusi iz prošlog kruga se preskaču.
+      let best = -1, bd = 0;
+      for (const j of set) { const d = (j - p.k + N) % N; if (d > 0 && d <= N / 2 && d > bd) { bd = d; best = j; } }
+      if (best < 0 && now - p.at > 60000) { p.k = Math.max(...set); p.at = now; p.hist = []; p.lapStart = 0; p.times = {}; continue; }   // posle prekida veze
+      if (best < 0) continue;
+      if (best < p.k) p.laps++;
+      p.k = best; p.at = now;
+      p.hist.push([p.laps, best, now]);
+      if (p.hist.length > 12) p.hist.shift();
+      p.times[best] = now;
+      if (best === N - 1) {   // ciljna linija: pun krug → nauči granice
+        const dur = now - p.lapStart;
+        if (p.lapStart && dur > 20000) {
+          const got = Object.keys(p.times).length;
+          if (dur < bestLapMs * 1.12 && got >= N * 0.7) {
+            for (const [k, at] of Object.entries(p.times)) {
+              if (+k < N - 1 && at > p.lapStart) { const o = learnObs[+k]; o.push((at - p.lapStart) / dur); if (o.length > 40) o.shift(); }
+            }
+          }
+          bestLapMs = Math.min(bestLapMs, dur);
+        }
+        p.lapStart = now; p.times = {};
       }
-      if (best >= 0) prog[num] = { k: best, at: Date.now() };
     }
   }
   const secs = (v) => {
     const m = String(v || "").match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/);
     return m ? (+m[1] || 0) * 60 + +m[2] : 0;
   };
+  const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 
-  // Bolidi za mapu: udeo pređenog kruga (0-1). Sektori se dele po vremenima sektora iz poslednjeg kruga
-  // vozača (ako ih ima), mini-sektori unutar sektora jednako.
+  // Granice: B[j] = udeo kruga na kraju (j-1)-og mini-sektora; B[0] = 0, B[N] = 1 (ciljna linija).
+  function bounds(counts, lines) {
+    const N = counts.reduce((a, b) => a + b, 0);
+    let share = counts.map((c) => c / N);
+    for (const l of lines) {   // prva procena: vremena sektora nekog bolida
+      const st = items(l.Sectors).map(([, s]) => secs(s?.Value));
+      const tot = st.reduce((a, b) => a + b, 0);
+      if (st.length === counts.length && st.every((v) => v > 0)) { share = st.map((v) => v / tot); break; }
+    }
+    const B = [0];
+    counts.forEach((c, s) => { for (let i = 0; i < c; i++) B.push(B.at(-1) + share[s] / c); });
+    B[N] = 1;
+    if (segN === N) for (let k = 0; k < N - 1; k++) if (learnObs[k]?.length >= 3) B[k + 1] = median(learnObs[k]);
+    for (let j = 1; j < N; j++) B[j] = Math.min(Math.max(B[j], B[j - 1] + 0.003), 1 - (N - j) * 0.003);
+    return B;
+  }
+
+  // Bolidi za mapu: `frac` = udeo kruga (0-1) za ovaj trenutak; poziva se u svakoj sličici.
   function track() {
     const si = state?.SessionInfo;
     if (!si) return null;
@@ -111,29 +159,40 @@
     const N = counts ? counts.reduce((a, b) => a + b, 0) : 0;
     const running = isRunning();
     const now = Date.now();
-    const cars = Object.entries(state.TimingData?.Lines || {}).map(([num, l]) => {
+    const lines = Object.entries(state.TimingData?.Lines || {});
+    const B = N ? bounds(counts, lines.map(([, l]) => l)) : null;
+    const P = (laps, k) => laps + B[k + 1];
+    const cars = lines.map(([num, l]) => {
       const d = state.DriverList?.[num] || {};
       let frac = null;
       if (N) {
-        const st = items(l.Sectors).map(([, s]) => secs(s?.Value));
-        const total = st.reduce((a, b) => a + b, 0);
-        const share = st.length === counts.length && st.every((v) => v > 0) ? st.map((v) => v / total) : counts.map((c) => c / N);
-        const bound = [0];   // granica posle j-tog mini-sektora, kao udeo kruga
-        counts.forEach((c, s) => { for (let i = 0; i < c; i++) bound.push(bound.at(-1) + share[s] / c); });
         let p = prog[num];
-        if (!p) {   // pre prve izmene: poslednji mini-sektor sa statusom u stanju
+        if (!p) {   // pre prve izmene: poslednji mini-sektor sa statusom u stanju, bez kretanja
           let k = -1, g = 0;
           for (const [, sec] of items(l.Sectors)) for (const [, seg] of items(sec?.Segments)) { if (seg?.Status) k = g; g++; }
-          p = { k, at: 0 };
+          p = { k: Math.max(k, 0), laps: 0, at: 0, hist: [] };
         }
-        const k = p.k;
-        const base = bound[k + 1] ?? 0;
-        const next = (k + 1) % N;
-        const segShare = bound[next + 1] - bound[next];
-        const lap = secs(l.LastLapTime?.Value) || 95;
-        const moving = running && p.at && !l.InPit && !l.Retired && !l.Stopped;
-        const along = moving ? Math.min(0.92, (now - p.at) / 1000 / (lap * segShare)) * segShare : 0;
-        frac = (base + along) % 1;
+        const lap = (secs(l.LastLapTime?.Value) || 95) * 1000;
+        const moving = running && p.at && !l.Retired && !l.Stopped;
+        // Brzina (krugova po ms) iz prolazaka u poslednjih ~20 s, inače iz poslednjeg kruga.
+        let rate = 1 / lap;
+        const last = p.hist.at(-1);
+        const old = last && p.hist.find((h) => last[2] - h[2] <= 20000 && last[2] - h[2] >= 2500);
+        if (old) rate = (P(last[0], last[1]) - P(old[0], old[1])) / (last[2] - old[2]);
+        rate = moving ? Math.min(Math.max(rate, 0), 1 / 45000) : 0;
+        if (moving && now - p.at > 25000) rate = 0;   // dugo bez vesti (stao, kvar)
+        const nk = (p.k + 1) % N;
+        const span = B[nk + 1] - B[nk];
+        const target = P(p.laps, p.k) + Math.min((now - (p.at || now)) * rate, span * 1.25);
+        let s = disp[num];
+        if (!s || Math.abs(target - s.p) > 0.08) s = disp[num] = { p: target, t: now };   // prvi put ili veliki skok
+        else {
+          const dt = Math.min(now - s.t, 1000);
+          const step = rate * dt + (target - (s.p + rate * dt)) * (1 - Math.exp(-dt / 1200));
+          s.p += Math.max(step, 0);   // nikad unazad
+          s.t = now;
+        }
+        frac = ((s.p % 1) + 1) % 1;
       }
       return {
         num, tla: d.Tla || num, color: d.TeamColour ? `#${d.TeamColour}` : "#888", pos: +l.Position || 99,
@@ -143,6 +202,7 @@
     return {
       key: si.Meeting?.Circuit?.Key, year: String(si.StartDate || "").slice(0, 4) || String(new Date().getFullYear()),
       name: si.Meeting?.Circuit?.ShortName || "", session: SESSION_NAMES[si.Name] || si.Name || "", running, cars,
+      learned: N ? learnObs.filter((o) => o.length >= 3).length / (N - 1) : 0,
     };
   }
 

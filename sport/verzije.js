@@ -5,6 +5,11 @@
 // Nov unos ide NA VRH liste: datum, `nove` (šta je novo) i `dorade` (dorade i ispravke); oznaka vrste se računa sama.
 (() => {
   const VERZIJE = [
+    { datum: "2026-11-29",
+      nove: [],
+      dorade: [
+        "F1 „Uživo“: bolidi se po mapi staze kreću glatko, bez skakanja i zastajkivanja, i tačnije - posle prvog kruga mapa nauči gde su delovi staze koje javlja F1, a brzina se prati za svaki bolid posebno (i iza safety cara).",
+      ] },
     { datum: "2026-11-22",
       nove: [
         "F1 „Uživo“: pored poretka je mapa staze sa bolidima kao tačkama u bojama timova, koje se kreću tokom sesije. Položaj je približan (zvanični F1 tok javlja samo kad bolid pređe deo staze), ali redosled i razmaci na stazi se jasno vide.",

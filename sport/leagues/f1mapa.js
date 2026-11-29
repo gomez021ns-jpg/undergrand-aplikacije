@@ -68,8 +68,9 @@
     const r = c.size * 0.016, fs = c.size * 0.026;
     const map = new Map();
     return {
-      set(cars) {   // cars: [{ num, tla, color, x, y, dim, pos }]
+      set(cars) {   // cars: [{ num, tla, color, x, y, dim, pos }] - poziva se u svakoj sličici, menja samo razlike
         const seen = new Set();
+        let reorder = false;
         for (const car of cars) {
           seen.add(car.num);
           let el = map.get(car.num);
@@ -78,17 +79,22 @@
             el.setAttribute("class", "f1m-car");
             el.innerHTML = `<circle r="${r.toFixed(0)}"></circle><text dy="${(-r * 1.5).toFixed(0)}" font-size="${fs.toFixed(0)}"></text><title></title>`;
             g.append(el); map.set(car.num, el);
+            reorder = true;
           }
-          el.querySelector("circle").setAttribute("fill", car.color);
-          el.querySelector("text").textContent = car.tla;
-          el.querySelector("title").textContent = `${car.pos < 99 ? `P${car.pos} ` : ""}${car.tla}`;
-          el.setAttribute("transform", `translate(${car.x.toFixed(0)} ${car.y.toFixed(0)})`);
-          el.classList.toggle("dim", !!car.dim);
-          el.dataset.pos = car.pos;
+          const look = `${car.color}|${car.tla}|${car.pos}|${car.dim ? 1 : 0}`;
+          if (el._look !== look) {
+            el._look = look;
+            el.querySelector("circle").setAttribute("fill", car.color);
+            el.querySelector("text").textContent = car.tla;
+            el.querySelector("title").textContent = `${car.pos < 99 ? `P${car.pos} ` : ""}${car.tla}`;
+            el.classList.toggle("dim", !!car.dim);
+            if (el.dataset.pos !== String(car.pos)) { el.dataset.pos = car.pos; reorder = true; }
+          }
+          el.setAttribute("transform", `translate(${car.x.toFixed(1)} ${car.y.toFixed(1)})`);
         }
         for (const [num, el] of map) if (!seen.has(num)) { el.remove(); map.delete(num); }
-        // Vodeći se crtaju poslednji (preko ostalih).
-        [...map.values()].sort((a, b) => b.dataset.pos - a.dataset.pos).forEach((el) => g.append(el));
+        // Vodeći se crtaju poslednji (preko ostalih) - samo kad se poredak promeni.
+        if (reorder) [...map.values()].sort((a, b) => b.dataset.pos - a.dataset.pos).forEach((el) => g.append(el));
       },
     };
   }
@@ -98,11 +104,11 @@
   function mountLive(el) {
     let c = null, key = "", layer = null, loading = false;
     el.innerHTML = `<div class="f1m-wrap"><div class="f1m-head"><b>Staza</b><span class="muted f1m-note"></span></div><div class="f1m-box"><div class="loading"><span class="spinner"></span>Čekam F1 live timing…</div></div>
-      <p class="hint f1m-hint">Položaj uživo je približan: zvanični F1 tok javlja kad bolid pređe neki od ~23 mini-sektora, a između njih tačka klizi procenjenom brzinom. Pravo kretanje: kartica <a href="#/f1/reprodukcija">Reprodukcija</a> posle sesije.</p></div>`;
+      <p class="hint f1m-hint">Položaj uživo je približan: zvanični F1 tok javlja kad bolid pređe neki od ~23 mini-sektora; između njih tačka ide brzinom tog bolida, a posle prvog kruga mapa nauči gde su mini-sektori. Pravo kretanje: kartica <a href="#/f1/reprodukcija">Reprodukcija</a> posle sesije.</p></div>`;
     const box = el.querySelector(".f1m-box"), note = el.querySelector(".f1m-note");
-    const tick = async () => {
+    // Sporo (4 puta u sekundi): poravnanje sa tabelom, natpis, učitavanje obrisa.
+    const slow = async () => {
       if (!el.isConnected) return;
-      // Pored tabele uživo: vrh mape u ravni sa vrhom tabele (iznad tabele su natpis i zaglavlje sesije).
       const grid = el.closest(".live-grid"), tbl = grid?.querySelector(".live-view .tbl-wrap");
       if (tbl) el.style.marginTop = `${Math.max(0, Math.round(tbl.getBoundingClientRect().top - grid.getBoundingClientRect().top))}px`;
       const t = SC.f1live.track();
@@ -116,16 +122,23 @@
         } catch { box.innerHTML = `<p class="empty">Obris staze trenutno nije dostupan.</p>`; key = `${t.key}/${t.year}`; }
         loading = false;
       }
-      if (t && layer) {
-        note.textContent = `${t.name}${t.session ? ` · ${t.session}` : ""}${t.running ? "" : " · čeka start ili je završena"}`;
+      if (t) note.textContent = `${t.name}${t.session ? ` · ${t.session}` : ""}${t.running ? "" : " · čeka start ili je završena"}`;
+      setTimeout(slow, 250);
+    };
+    // Brzo (svaka sličica ekrana): položaji bolida. Kad je kartica u pozadini, pregledač pauzira, pa tajmer.
+    const frame = () => {
+      if (!el.isConnected) return;
+      const t = layer && SC.f1live.track();
+      if (t) {
         layer.set(t.running ? t.cars.filter((x) => x.frac != null && !x.out).map((x) => {
           const [px, py] = pointAt(c, x.frac);
           return { ...x, x: px, y: py, dim: x.pit };
         }) : []);
       }
-      setTimeout(tick, 100);
+      if (document.hidden) setTimeout(frame, 500); else requestAnimationFrame(frame);
     };
-    tick();
+    slow();
+    frame();
   }
 
   // ------------------------------------------------------------ reprodukcija (OpenF1)
