@@ -838,9 +838,10 @@
   // posle redovnih. Kao u pravom albumu: prva strana je desno, pa dalje po dve (2-3, 4-5…), poslednja levo.
   // Podešavanja (localStorage rb-albumi): m = "jedna" (po jedan primerak svake karte) ili "sve" (svi primerci),
   // rez = setovi sa mestom i za karte koje fale, nova = svaki set počinje na novoj strani.
-  const ALB = { n: 2, strana: 44, mesta: 9 };
+  // Broj albuma bira korisnik (rb-albumi.n; 5. 12. 2026 naručio treći) - svi su iste veličine.
+  const ALB = { get n() { return albPref.n; }, strana: 44, mesta: 9 };
   const K_ALB = "rb-albumi";
-  const albPref = Object.assign({ m: "jedna", rez: [], nova: true }, store.get(K_ALB) || {});
+  const albPref = Object.assign({ m: "jedna", rez: [], nova: true, n: 3 }, store.get(K_ALB) || {});
   const saveAlb = () => store.set(K_ALB, albPref);
   Object.assign(state, { alb: 0, spread: 0, albQ: "", albView: "album", albHi: -1 });
   let ALB_L = null; // poslednji raspored (za pretragu i skok na kartu)
@@ -928,19 +929,20 @@
     const listView = state.albView === "spisak";
     $("#app").innerHTML = `<div class="albums">
       <section class="panel no-print">
-        <div><h2>Albumi</h2><p class="hint">Kako da složiš karte u ${ALB.n} albuma sa po ${ALB.strana * ALB.mesta} mesta (${ALB.strana} strane po ${ALB.mesta} karata). Redom po setu i broju na karti, kao u Kolekcionaru. Kad dodaš nove karte, raspored se sam preračuna - zato je zgodno da svaki set počinje na novoj strani, pa se pomeraju samo karte iz tog seta.</p></div>
+        <div><h2>Albumi</h2><p class="hint">Kako da složiš karte u ${ALB.n === 1 ? "jedan album" : `${ALB.n} albuma`} sa po ${ALB.strana * ALB.mesta} mesta (${ALB.strana} strane po ${ALB.mesta} karata). Redom po setu i broju na karti, kao u Kolekcionaru. Kad dodaš nove karte, raspored se sam preračuna - zato je zgodno da svaki set počinje na novoj strani, pa se pomeraju samo karte iz tog seta.</p></div>
         <div class="collection-counts cv-counts">
           <div><strong>${L.cards}</strong><span>${albPref.m === "sve" ? "primeraka" : "različitih karata"} u albumima</span></div>
           ${L.miss ? `<div><strong>${L.miss}</strong><span>mesta čeka karte koje fale</span></div>` : ""}
           <div><strong>${used} / ${L.cap}</strong><span>zauzetih strana</span></div>
           <div><strong>${free}</strong><span>slobodnih strana (${free * ALB.mesta} mesta)</span></div>
         </div>
-        ${L.over ? `<p class="alb-warn"><b>Ne staje ${L.over} ${L.over === 1 ? "mesto" : "mesta"}</b> (${L.overPages} ${straneWord(L.overPages)} posle drugog albuma, vidi „Ne staje“). Da sve stane: izaberi „Po jedan primerak“, isključi „Svaki set na novoj strani“ ili ostavi mesta za manje setova.</p>` : ""}
+        ${L.over ? `<p class="alb-warn"><b>Ne staje ${L.over} ${L.over === 1 ? "mesto" : "mesta"}</b> (${L.overPages} ${straneWord(L.overPages)} posle poslednjeg albuma, vidi „Ne staje“). Da sve stane: dodaj album, izaberi „Po jedan primerak“, isključi „Svaki set na novoj strani“ ili ostavi mesta za manje setova.</p>` : ""}
         ${L.unknown ? `<p class="hint">${L.unknown} ${kartaWord(L.unknown)} iz kolekcije se još ne vidi (dopunske karte stižu sa cenama) - raspored će ih uključiti čim se učitaju.</p>` : ""}
         <div class="alb-tools">
+          <label><span class="label">Broj albuma</span><select id="alb-n" class="pager-sel">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${n === ALB.n ? "selected" : ""}>${n} (${n * ALB.strana * ALB.mesta} mesta)</option>`).join("")}</select></label>
           <label><span class="label">U albume ide</span><select id="alb-m" class="pager-sel"><option value="jedna" ${albPref.m === "jedna" ? "selected" : ""}>Po jedan primerak svake karte</option><option value="sve" ${albPref.m === "sve" ? "selected" : ""}>Svi primerci</option></select></label>
           <label class="toggle"><input id="alb-nova" type="checkbox" ${albPref.nova ? "checked" : ""}> Svaki set počinje na novoj strani</label>
-          <div><span class="label">Ostavi mesta i za karte koje fale</span><div class="chips">${L.rezSets.map(([s, n]) => `<button class="chip" type="button" data-alb-rez="${s}" aria-pressed="${albPref.rez.includes(s)}" title="${n} karata u setu">${s} <small>${n}</small></button>`).join("")}</div></div>
+          <div><span class="label">Ostavi mesta i za karte koje fale</span><div class="chips">${L.rezSets.map(([s, n]) => `<button class="chip" type="button" data-alb-rez="${s}" aria-pressed="${albPref.rez.includes(s)}" title="${n} ${kartaWord(n)} u setu">${s} <small>${n}</small></button>`).join("")}</div></div>
         </div>
       </section>
       <section class="panel">
@@ -1257,7 +1259,7 @@
       e.target.value = ""; return;
     }
     if (id === "add-set") { state.addSet = e.target.value; state.addLimit = 30; renderAddResults(); return; }
-    if (id === "alb-m" || id === "alb-nova") { if (id === "alb-m") albPref.m = e.target.value; else albPref.nova = e.target.checked; saveAlb(); state.albHi = -1; renderAlbums(); return; }
+    if (id === "alb-m" || id === "alb-nova" || id === "alb-n") { if (id === "alb-m") albPref.m = e.target.value; else if (id === "alb-n") albPref.n = +e.target.value; else albPref.nova = e.target.checked; saveAlb(); state.albHi = -1; renderAlbums(); return; }
     if (id === "c-sort" || id === "c-rar") { state[id === "c-sort" ? "csort" : "crar"] = e.target.value; state.climit = 60; renderCollector(); return; }
     if (id === "mine") state.mine = e.target.checked;
     else if (id === "type") state.type = e.target.value;

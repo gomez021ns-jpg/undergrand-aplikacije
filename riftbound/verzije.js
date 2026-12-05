@@ -7,6 +7,11 @@
   const VERZIJE = [
     { datum: "2026-12-05",
       nove: [
+        "U kartici „Albumi“ biraš koliko albuma imaš (od 1 do 6, svaki sa 396 mesta); sada su podrazumevano tri.",
+      ],
+      dorade: [] },
+    { datum: "2026-12-05",
+      nove: [
         "Nova kartica „Albumi“: kako da složiš karte u dva albuma sa po 396 mesta (44 strane po 9 karata). Vidi se otvoren album, dve strane sa po 3×3 karte, redom po setu i broju na karti, sa mapom svih strana.",
         "Bira se da li u albume ide po jedan primerak svake karte ili svi primerci, da li svaki set počinje na novoj strani i za koje setove se ostavljaju mesta i za karte koje još nemaš.",
         "„Gde je karta?“: ukucaj ime ili kod i vidiš u kom albumu, na kojoj strani i na kom mestu je karta (ili gde je čeka mesto).",
