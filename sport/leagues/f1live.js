@@ -10,7 +10,7 @@
     "TrackStatus", "RaceControlMessages", "ExtrapolatedClock"];
 
   let ws = null, state = null, conn = "idle", retry = 0, pingTimer = null, finished = false, dirty = false, idleSince = 0;
-  let stateAt = 0;
+  let stateAt = 0, lastMsgAt = 0;
   const views = new Set();   // { el, compact }
   const waiters = [];        // čekaju prvo stanje (SC.f1live.snapshot)
 
@@ -32,6 +32,7 @@
     finished = false;
     dirty = true;
     try { ws = new WebSocket(WS_URL); } catch { conn = "error"; return; }
+    lastMsgAt = Date.now();
     ws.onopen = () => {
       ws.send(JSON.stringify({ protocol: "json", version: 1 }) + RS);
       ws.send(JSON.stringify({ type: 1, target: "Subscribe", arguments: [TOPICS], invocationId: "0" }) + RS);
@@ -39,6 +40,7 @@
       pingTimer = setInterval(() => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 6 }) + RS), 15000);
     };
     ws.onmessage = (ev) => {
+      lastMsgAt = Date.now();
       for (const part of String(ev.data).split(RS)) {
         if (!part) continue;
         const m = JSON.parse(part);
@@ -53,7 +55,7 @@
           if (!isRunning() && sessionStatus() !== "Inactive") { finished = true; ws.close(); }
         } else if (m.type === 1 && Array.isArray(m.arguments) && state) {
           const [topic, data] = m.arguments;
-          if (topic === "TimingData") noteSegments(data);
+          if (topic === "TimingData") { try { noteSegments(data); } catch {} }
           if (typeof topic === "string") state[topic] = merge(state[topic], data);
         } else if (m.type === 7) {
           conn = "error";
@@ -288,7 +290,9 @@
     const lap = state.LapCount?.CurrentLap ? `Krug ${state.LapCount.CurrentLap} / ${state.LapCount.TotalLaps}` : "";
     const clock = !lap && isRunning() ? clockText() : "";
     const [trText, trCls] = TRACK[state.TrackStatus?.Status] || [state.TrackStatus?.Message || "", ""];
-    const conn2 = conn === "reconnecting" ? `<span class="muted">· ponovo se povezujem…</span>` : "";
+    const late = ws && isRunning() ? Math.round((Date.now() - lastMsgAt) / 1000) : 0;
+    const conn2 = conn === "reconnecting" || conn === "connecting" ? `<span class="muted">· ponovo se povezujem…</span>`
+      : late >= 8 ? `<span class="muted">· podaci od pre ${late} s</span>` : "";
     return `<div class="live-head${compact ? " compact" : ""}">
       <span class="live-badge ${stCls}">${stCls === "live" ? `<span class="live-dot"></span>` : ""}${esc(stText)}</span>
       <b>${esc(si.Meeting?.Name || "")}</b><span class="muted">${esc(name)}</span>
@@ -345,8 +349,30 @@
     return (compact ? "" : note) + (compact ? compactHtml() : fullHtml());
   }
 
+  // Čuvar veze: tokom sesije F1 šalje nešto svake sekunde (i server ping na 15 s). Ako ništa ne stigne
+  // `limit` ms, veza je „zamrla“ bez zatvaranja (prekid mreže, uspavan računar, Edge usporio tajmere
+  // umanjenog prozora pa ping kasni i server odustane) - napusti je i odmah otvori novu (stiže celo stanje).
+  const live = () => isRunning() || sessionStatus() === "Inactive";
+  function watchdog(limit) {
+    if (!views.size || finished) return;
+    const silent = Date.now() - lastMsgAt;
+    if (ws && silent > limit && (live() || !state)) {
+      const old = ws;
+      old.onclose = old.onmessage = old.onerror = null;
+      try { old.close(); } catch {}
+      ws = null; clearInterval(pingTimer);
+      dirty = true;
+      connect();
+    } else if (!ws && state && live() && silent > limit) {
+      connect();   // čeka ponovno povezivanje koje je tajmer u pozadini odložio
+    }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { watchdog(8000); dirty = true; } });
+  window.addEventListener("online", () => watchdog(0));
+
   // Prikaz se osvežava najviše jednom u sekundi (i svake sekunde dok teče sat sesije).
   setInterval(() => {
+    watchdog(20000);
     for (const v of views) if (!v.el.isConnected) views.delete(v);
     if (!views.size) {
       if (ws && !idleSince) idleSince = Date.now();
@@ -355,6 +381,7 @@
     }
     idleSince = 0;
     if (state?.ExtrapolatedClock?.Extrapolating && isRunning()) dirty = true;
+    if (ws && isRunning() && Date.now() - lastMsgAt >= 8000) dirty = true;   // natpis „podaci od pre X s“
     if (!dirty) return;
     dirty = false;
     for (const v of views) v.el.innerHTML = viewHtml(v.compact);

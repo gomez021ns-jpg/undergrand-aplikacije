@@ -8,6 +8,11 @@
     { datum: "2026-11-29",
       nove: [],
       dorade: [
+        "F1 „Uživo“: veza se više ne gasi posle nekoliko minuta - ako podaci prestanu da stižu (prekid mreže, umanjen prozor, uspavan računar), aplikacija se sama ponovo poveže, a u zaglavlju piše koliko su podaci stari dok kasne.",
+      ] },
+    { datum: "2026-11-29",
+      nove: [],
+      dorade: [
         "F1 „Uživo“: bolidi se po mapi staze kreću glatko, bez skakanja i zastajkivanja, i tačnije - posle prvog kruga mapa nauči gde su delovi staze koje javlja F1, a brzina se prati za svaki bolid posebno (i iza safety cara).",
       ] },
     { datum: "2026-11-22",

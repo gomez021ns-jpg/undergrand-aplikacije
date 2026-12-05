@@ -111,7 +111,8 @@
       if (!el.isConnected) return;
       const grid = el.closest(".live-grid"), tbl = grid?.querySelector(".live-view .tbl-wrap");
       if (tbl) el.style.marginTop = `${Math.max(0, Math.round(tbl.getBoundingClientRect().top - grid.getBoundingClientRect().top))}px`;
-      const t = SC.f1live.track();
+      let t = null;
+      try { t = SC.f1live.track(); } catch {}
       if (t?.key && `${t.key}/${t.year}` !== key && !loading) {
         loading = true;
         try {
@@ -128,13 +129,15 @@
     // Brzo (svaka sličica ekrana): položaji bolida. Kad je kartica u pozadini, pregledač pauzira, pa tajmer.
     const frame = () => {
       if (!el.isConnected) return;
-      const t = layer && SC.f1live.track();
-      if (t) {
-        layer.set(t.running ? t.cars.filter((x) => x.frac != null && !x.out).map((x) => {
-          const [px, py] = pointAt(c, x.frac);
-          return { ...x, x: px, y: py, dim: x.pit };
-        }) : []);
-      }
+      try {
+        const t = layer && SC.f1live.track();
+        if (t) {
+          layer.set(t.running ? t.cars.filter((x) => x.frac != null && !x.out).map((x) => {
+            const [px, py] = pointAt(c, x.frac);
+            return { ...x, x: px, y: py, dim: x.pit };
+          }) : []);
+        }
+      } catch (e) { console.warn("F1 mapa:", e); }   // jedna loša sličica ne sme da zaustavi mapu
       if (document.hidden) setTimeout(frame, 500); else requestAnimationFrame(frame);
     };
     slow();

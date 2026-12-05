@@ -1,5 +1,5 @@
 // Riftbound kolekcija: baza karata (riftcodex.com), kolekcija korisnika i predlog špila.
-// PRECONS dolazi iz data/precons.js. Kartice: coll (Moja kolekcija), kolekcionar (vrednost i setovi), add (Dodaj karte), deck (Predlog špila), backup (Rezervna kopija).
+// PRECONS dolazi iz data/precons.js. Kartice: coll (Moja kolekcija), kolekcionar (vrednost i setovi), album (Albumi), add (Dodaj karte), deck (Predlog špila), backup (Rezervna kopija).
 (() => {
   const DOMAINS = ["Fury", "Calm", "Mind", "Body", "Chaos", "Order"];
   const DCOL = { Fury: "var(--fury)", Calm: "var(--calm)", Mind: "var(--mind)", Body: "var(--body)", Chaos: "var(--chaos)", Order: "var(--order)" };
@@ -832,9 +832,148 @@
     if ((SERVER || WEB) && !PRICES && !pricesErr) loadPrices().then(() => { if (state.tab === "kolekcionar") renderCollector(); }).catch(() => { if (state.tab === "kolekcionar") renderCollector(); });
   }
 
+  /* ============ albumi: gde koja karta ide u albume sa po 9 mesta na strani (od 0.32) ============ */
+  // Korisnik (5. 12. 2026): dva albuma, svaki 396 mesta = 44 strane po 9 karata (3×3). Karte idu redom: set po
+  // redu izlaska (MAIN_SETS, pa promo i ostali), u setu po broju; tokeni, rune i posebni brojevi (T01, R04, SP4)
+  // posle redovnih. Kao u pravom albumu: prva strana je desno, pa dalje po dve (2-3, 4-5…), poslednja levo.
+  // Podešavanja (localStorage rb-albumi): m = "jedna" (po jedan primerak svake karte) ili "sve" (svi primerci),
+  // rez = setovi sa mestom i za karte koje fale, nova = svaki set počinje na novoj strani.
+  const ALB = { n: 2, strana: 44, mesta: 9 };
+  const K_ALB = "rb-albumi";
+  const albPref = Object.assign({ m: "jedna", rez: [], nova: true }, store.get(K_ALB) || {});
+  const saveAlb = () => store.set(K_ALB, albPref);
+  Object.assign(state, { alb: 0, spread: 0, albQ: "", albView: "album", albHi: -1 });
+  let ALB_L = null; // poslednji raspored (za pretragu i skok na kartu)
+  const setRank = (s) => { const i = MAIN_SETS.indexOf(s); return i < 0 ? 100 : i; };
+  const cmpSet = (a, b) => setRank(a) - setRank(b) || a.localeCompare(b);
+  function codeKey(code) {
+    const [s, n = ""] = String(code).split("-"), m = n.match(/^([a-z]*)(\d+)([a-z]*)$/) || [n, n, "0", ""];
+    return { s: s.toUpperCase(), pre: m[1], num: +m[2] || 0, suf: m[3] };
+  }
+  const cmpCode = (a, b) => cmpSet(a.s, b.s) || (a.pre ? 1 : 0) - (b.pre ? 1 : 0) || a.pre.localeCompare(b.pre) || a.num - b.num || a.suf.localeCompare(b.suf);
+  function albumLayout() {
+    const lists = setLists();
+    const rez = albPref.rez.filter((s) => lists.get(s) && lists.get(s).size);
+    const rezCodes = new Set();
+    for (const s of rez) for (const x of lists.get(s).values()) rezCodes.add(x.c.code);
+    const own = new Map(); let unknown = 0; // set → karte koje imaš (bez onih koje već imaju rezervisano mesto)
+    for (const [code, q] of Object.entries(COLL)) {
+      if (!(q > 0)) continue;
+      const c = BY.get(code); if (!c) { unknown += q; continue; }
+      if (rezCodes.has(c.code)) continue;
+      const k = codeKey(c.code); if (!own.has(k.s)) own.set(k.s, []);
+      own.get(k.s).push({ c, q, k });
+    }
+    const entries = [];
+    const add = (c, print, q, s, first) => {
+      const n = q > 0 ? (albPref.m === "sve" ? q : 1) : 1;
+      for (let i = 0; i < n; i++) entries.push({ c, print, q, miss: !(q > 0), s, nova: first && i === 0 });
+    };
+    for (const s of [...new Set([...rez, ...own.keys()])].sort(cmpSet)) {
+      let first = true;
+      if (rez.includes(s)) for (const x of [...lists.get(s).values()].sort((a, b) => +a.num - +b.num)) { add(x.c, x.print, COLL[x.c.code] || 0, s, first); first = false; }
+      for (const o of (own.get(s) || []).sort((a, b) => cmpCode(a.k, b.k))) { add(o.c, null, o.q, s, first); first = false; }
+    }
+    const pages = []; let cur = null;
+    entries.forEach((e, g) => {
+      if (!cur || cur.length === ALB.mesta || (e.nova && albPref.nova && cur.length)) { cur = []; pages.push(cur); }
+      e.g = g; e.page = pages.length - 1; e.slot = cur.length; cur.push(e);
+    });
+    const cap = ALB.n * ALB.strana;
+    return { pages, entries, cap, rezSets: MAIN_SETS.filter((s) => lists.get(s) && lists.get(s).size).map((s) => [s, lists.get(s).size]), unknown,
+      cards: entries.filter((e) => !e.miss).length, miss: entries.filter((e) => e.miss).length,
+      over: entries.filter((e) => e.page >= cap).length, overPages: Math.max(0, pages.length - cap) };
+  }
+  const straneWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? "strana" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "strane" : "strana");
+  const albName = (a) => (a < ALB.n ? `Album ${a + 1}` : "Ne staje");
+  const albPagesOf = (L, a) => (a < ALB.n ? ALB.strana : L.overPages);
+  const albPage = (L, a, p) => L.pages[a * ALB.strana + p] || [];
+  const spreadOf = (p) => Math.floor((p + 1) / 2);              // strana 0 je sama desno, pa 1-2, 3-4…
+  const mestoTxt = (i) => `${Math.floor(i / 3) + 1}. red, ${["levo", "u sredini", "desno"][i % 3]}`;
+  const where = (e) => `${albName(Math.floor(e.page / ALB.strana))}, strana ${e.page % ALB.strana + 1}, mesto ${e.slot + 1} (${mestoTxt(e.slot)})`;
+  function slotHTML(e) {
+    if (!e) return '<div class="slot empty" aria-hidden="true"></div>';
+    const pic = e.print || e.c, land = isBF(pic) || pic.or === "landscape";
+    return `<div class="slot ${e.miss ? "miss" : ""} ${land ? "land" : ""} ${e.g === state.albHi ? "hi" : ""}" data-open="${esc(e.c.code)}" data-g="${e.g}" title="${esc(e.c.name)} · ${esc(pic.code.toUpperCase())}${e.miss ? " - nemaš je, mesto čeka" : ""}">
+      ${pic.img ? `<img loading="lazy" src="${esc(pic.img)}" alt="" onerror="this.remove()">` : ""}<span class="slot-ph">${esc(e.c.name)}</span>
+      <span class="slot-no">${esc(pic.code.toUpperCase())}</span>${!e.miss && albPref.m === "jedna" && e.q > 1 ? `<span class="slot-q">${e.q}×</span>` : ""}${e.miss ? '<span class="slot-miss">fali</span>' : ""}
+    </div>`;
+  }
+  function pageHTML(L, a, p) {
+    const P = albPagesOf(L, a);
+    if (p < 0 || p >= P) return `<div class="alb-page cover"><span class="hint">${p < 0 ? "Unutrašnja strana prednje korice" : "Unutrašnja strana zadnje korice"}</span></div>`;
+    const list = albPage(L, a, p), cards = list.filter((e) => !e.miss);
+    const sets = [...new Set(list.map((e) => e.s))];
+    const range = list.length ? `${(list[0].print || list[0].c).code.toUpperCase()} - ${(list[list.length - 1].print || list[list.length - 1].c).code.toUpperCase()}` : "prazna";
+    return `<div class="alb-page"><div class="alb-page-h"><b>Strana ${p + 1}</b><span>${esc(range)}</span>${list.length ? `<em>${cards.length}/${ALB.mesta}</em>` : ""}</div>
+      <div class="alb-grid">${Array.from({ length: ALB.mesta }, (_, i) => slotHTML(list[i])).join("")}</div>${sets.length > 1 ? `<span class="hint alb-sets">${sets.join(" · ")}</span>` : ""}</div>`;
+  }
+  function albSearchHTML(L) {
+    const q = norm(state.albQ); if (!q) return "";
+    const hits = L.entries.filter((e) => norm(`${e.c.name} ${(e.print || e.c).code} ${(e.print || e.c).code.replace("-", " ")}`).includes(q));
+    if (!hits.length) return '<p class="hint">Nema te karte u albumima (proveri da li je imaš u kolekciji).</p>';
+    const seen = new Set(), rows = [];
+    for (const e of hits) { const k = e.c.code; if (seen.has(k) && albPref.m !== "sve") continue; seen.add(k); rows.push(e); if (rows.length >= 12) break; }
+    return `<ul class="alb-hits">${rows.map((e) => `<li><button type="button" class="alb-hit" data-alb-go="${e.g}"><b>${esc(e.c.name)}</b><span>${esc((e.print || e.c).code.toUpperCase())}${e.miss ? " · nemaš je, mesto čeka" : ""}</span><em>${esc(where(e))}</em></button></li>`).join("")}</ul>${hits.length > rows.length ? `<span class="hint">Prikazano ${rows.length} od ${hits.length}.</span>` : ""}`;
+  }
+  function renderAlbums() {
+    const L = (ALB_L = albumLayout());
+    const nAlb = L.overPages ? ALB.n + 1 : ALB.n;
+    state.alb = Math.min(state.alb, nAlb - 1);
+    const P = albPagesOf(L, state.alb), maxS = spreadOf(P - 1);
+    state.spread = Math.max(0, Math.min(state.spread, maxS));
+    const used = Math.min(L.pages.length, L.cap), free = L.cap - used;
+    const left = 2 * state.spread - 1, right = 2 * state.spread;
+    const fill = (a, p) => albPage(L, a, p).filter((e) => !e.miss).length;
+    const listView = state.albView === "spisak";
+    $("#app").innerHTML = `<div class="albums">
+      <section class="panel no-print">
+        <div><h2>Albumi</h2><p class="hint">Kako da složiš karte u ${ALB.n} albuma sa po ${ALB.strana * ALB.mesta} mesta (${ALB.strana} strane po ${ALB.mesta} karata). Redom po setu i broju na karti, kao u Kolekcionaru. Kad dodaš nove karte, raspored se sam preračuna - zato je zgodno da svaki set počinje na novoj strani, pa se pomeraju samo karte iz tog seta.</p></div>
+        <div class="collection-counts cv-counts">
+          <div><strong>${L.cards}</strong><span>${albPref.m === "sve" ? "primeraka" : "različitih karata"} u albumima</span></div>
+          ${L.miss ? `<div><strong>${L.miss}</strong><span>mesta čeka karte koje fale</span></div>` : ""}
+          <div><strong>${used} / ${L.cap}</strong><span>zauzetih strana</span></div>
+          <div><strong>${free}</strong><span>slobodnih strana (${free * ALB.mesta} mesta)</span></div>
+        </div>
+        ${L.over ? `<p class="alb-warn"><b>Ne staje ${L.over} ${L.over === 1 ? "mesto" : "mesta"}</b> (${L.overPages} ${straneWord(L.overPages)} posle drugog albuma, vidi „Ne staje“). Da sve stane: izaberi „Po jedan primerak“, isključi „Svaki set na novoj strani“ ili ostavi mesta za manje setova.</p>` : ""}
+        ${L.unknown ? `<p class="hint">${L.unknown} ${kartaWord(L.unknown)} iz kolekcije se još ne vidi (dopunske karte stižu sa cenama) - raspored će ih uključiti čim se učitaju.</p>` : ""}
+        <div class="alb-tools">
+          <label><span class="label">U albume ide</span><select id="alb-m" class="pager-sel"><option value="jedna" ${albPref.m === "jedna" ? "selected" : ""}>Po jedan primerak svake karte</option><option value="sve" ${albPref.m === "sve" ? "selected" : ""}>Svi primerci</option></select></label>
+          <label class="toggle"><input id="alb-nova" type="checkbox" ${albPref.nova ? "checked" : ""}> Svaki set počinje na novoj strani</label>
+          <div><span class="label">Ostavi mesta i za karte koje fale</span><div class="chips">${L.rezSets.map(([s, n]) => `<button class="chip" type="button" data-alb-rez="${s}" aria-pressed="${albPref.rez.includes(s)}" title="${n} karata u setu">${s} <small>${n}</small></button>`).join("")}</div></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="alb-bar no-print">
+          <div class="chips">${Array.from({ length: nAlb }, (_, a) => `<button class="chip" type="button" data-alb="${a}" aria-pressed="${a === state.alb}">${albName(a)}</button>`).join("")}</div>
+          <div class="chips"><button class="chip" type="button" data-alb-view="album" aria-pressed="${!listView}">Strane albuma</button><button class="chip" type="button" data-alb-view="spisak" aria-pressed="${listView}">Spisak za slaganje</button></div>
+          <label class="alb-find"><span class="label">Gde je karta?</span><input id="alb-q" type="search" placeholder="ime ili kod (OGN-042)" value="${esc(state.albQ)}"></label>
+        </div>
+        <div id="alb-hits" class="no-print">${albSearchHTML(L)}</div>
+        ${listView ? `<div class="alb-list">
+            <div class="row no-print"><button class="btn" type="button" id="alb-print">Štampaj spisak</button><span class="hint">Spisak za ${albName(state.alb).toLowerCase()}, strana po strana: mesta 1-3 su gornji red, 4-6 srednji, 7-9 donji.</span></div>
+            <h3 class="alb-print-h">${albName(state.alb)}</h3>
+            ${Array.from({ length: P }, (_, p) => albPage(L, state.alb, p)).map((list, p) => list.length ? `<div class="alb-lp"><b>Strana ${p + 1}</b><ol>${Array.from({ length: ALB.mesta }, (_, i) => { const e = list[i]; return e ? `<li class="${e.miss ? "miss" : ""}"><code>${esc((e.print || e.c).code.toUpperCase())}</code> ${esc(e.c.name)}${e.miss ? " <em>(fali)</em>" : ""}</li>` : '<li class="prazno">prazno</li>'; }).join("")}</ol></div>` : "").join("") || '<p class="hint">Ovaj album je prazan.</p>'}
+          </div>` : `<div class="alb-nav no-print">
+            <button class="btn" type="button" id="alb-prev" ${state.spread ? "" : "disabled"} aria-label="Prethodne strane">‹</button>
+            <span>${left < 0 ? `Strana 1` : right >= P ? `Strana ${P}` : `Strane ${left + 1}-${right + 1}`} <span class="hint">od ${P}</span></span>
+            <button class="btn" type="button" id="alb-next" ${state.spread < maxS ? "" : "disabled"} aria-label="Sledeće strane">›</button>
+            <span class="hint">strelice ← → na tastaturi listaju</span>
+          </div>
+          <div class="alb-strip no-print">${Array.from({ length: P }, (_, p) => `<button type="button" class="alb-cell ${p === left || p === right ? "on" : ""}" data-spread="${spreadOf(p)}" title="Strana ${p + 1}: ${fill(state.alb, p)} ${kartaWord(fill(state.alb, p))}" style="--f:${fill(state.alb, p) / ALB.mesta}">${p + 1}</button>`).join("")}</div>
+          <div class="alb-spread">${pageHTML(L, state.alb, left)}<div class="alb-spine" aria-hidden="true"></div>${pageHTML(L, state.alb, right)}</div>`}
+      </section></div>`;
+  }
+  function albGo(g) {
+    const e = ALB_L && ALB_L.entries[g]; if (!e) return;
+    state.alb = Math.floor(e.page / ALB.strana); state.spread = spreadOf(e.page % ALB.strana); state.albHi = g; state.albView = "album";
+    renderAlbums();
+    const el = document.querySelector(`.slot[data-g="${g}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   function render() {
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
-    if (state.tab === "coll") renderColl(); else if (state.tab === "kolekcionar") renderCollector(); else if (state.tab === "add") renderAddPage(); else if (state.tab === "deck") renderDeck(); else renderBackup();
+    if (state.tab === "coll") renderColl(); else if (state.tab === "kolekcionar") renderCollector(); else if (state.tab === "album") renderAlbums(); else if (state.tab === "add") renderAddPage(); else if (state.tab === "deck") renderDeck(); else renderBackup();
     renderStats();
   }
 
@@ -998,6 +1137,14 @@
     if (t.dataset.tab) { e.preventDefault(); state.tab = t.dataset.tab; store.set(K_TAB, state.tab); if (DB.length) render(); return; }
     if (t.dataset.cset) { state.cset = t.dataset.cset; state.crar = ""; state.climit = 60; renderCollector(); return; }
     if (t.id === "c-more") { state.climit += 60; renderCollector(); return; }
+    // Albumi
+    if (t.dataset.alb) { state.alb = +t.dataset.alb; state.spread = 0; state.albHi = -1; renderAlbums(); return; }
+    if (t.dataset.spread) { state.spread = +t.dataset.spread; renderAlbums(); return; }
+    if (t.id === "alb-prev" || t.id === "alb-next") { state.spread += t.id === "alb-next" ? 1 : -1; renderAlbums(); return; }
+    if (t.dataset.albView) { state.albView = t.dataset.albView; renderAlbums(); return; }
+    if (t.dataset.albRez) { const s = t.dataset.albRez, r = new Set(albPref.rez); r.has(s) ? r.delete(s) : r.add(s); albPref.rez = MAIN_SETS.filter((x) => r.has(x)); saveAlb(); state.albHi = -1; renderAlbums(); return; }
+    if (t.dataset.albGo) { albGo(+t.dataset.albGo); return; }
+    if (t.id === "alb-print") { window.print(); return; }
     if (t.dataset.leg) { state.legend = t.dataset.leg; renderDeck(); window.scrollTo({ top: 0 }); return; }
     if (t.dataset.dom) { state.dom.has(t.dataset.dom) ? state.dom.delete(t.dataset.dom) : state.dom.add(t.dataset.dom); state.limit = 120; renderColl(); return; }
     if (t.dataset.d) {
@@ -1099,6 +1246,7 @@
   document.addEventListener("input", (e) => {
     if (e.target.id === "q") { state.q = e.target.value; state.limit = 120; renderGrid(); }
     else if (e.target.id === "add-q") { state.addQ = e.target.value; state.addLimit = 30; renderAddResults(); }
+    else if (e.target.id === "alb-q") { state.albQ = e.target.value; const h = $("#alb-hits"); if (h && ALB_L) h.innerHTML = albSearchHTML(ALB_L); }
     else if (e.target.id === "imp-text") { state.impText = e.target.value; if (IMPORT) { IMPORT = null; $("#imp-preview").innerHTML = ""; } }
   });
   document.addEventListener("change", (e) => {
@@ -1109,6 +1257,7 @@
       e.target.value = ""; return;
     }
     if (id === "add-set") { state.addSet = e.target.value; state.addLimit = 30; renderAddResults(); return; }
+    if (id === "alb-m" || id === "alb-nova") { if (id === "alb-m") albPref.m = e.target.value; else albPref.nova = e.target.checked; saveAlb(); state.albHi = -1; renderAlbums(); return; }
     if (id === "c-sort" || id === "c-rar") { state[id === "c-sort" ? "csort" : "crar"] = e.target.value; state.climit = 60; renderCollector(); return; }
     if (id === "mine") state.mine = e.target.checked;
     else if (id === "type") state.type = e.target.value;
@@ -1116,6 +1265,13 @@
     else if (id === "sort") { state.sort = e.target.value; state.desc = SORTS[state.sort].desc; saveSort(); }
     else return;
     state.limit = 120; renderGrid();
+  });
+
+  // Albumi: strelice levo/desno listaju strane (kad se ne kuca u polje)
+  document.addEventListener("keydown", (e) => {
+    if (state.tab !== "album" || state.albView !== "album" || e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
+    const b = e.key === "ArrowRight" ? $("#alb-next") : e.key === "ArrowLeft" ? $("#alb-prev") : null;
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
   });
 
   /* ============ start ============ */
