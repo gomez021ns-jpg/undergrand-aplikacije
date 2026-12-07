@@ -20,8 +20,7 @@ function napraviTemu(dn) {
   const t = {
     magla: dn.id === 3 ? [214, 140, 80] : mix(nebo[nebo.length - 1], nebo[nebo.length - 2], 0.3),
     bankina: [[87, 138, 51], [74, 122, 44]],
-    ivica: [[239, 239, 239], [196, 42, 42]],
-    ivSenka: [[46, 24, 24], [38, 20, 20]],
+    sljunak: [112, 104, 91],
     asfalt: [[96, 95, 114], [86, 85, 104]],
     asfaltMagla: [150, 110, 120],
     linija: [232, 232, 232], ivLinija: [242, 242, 242],
@@ -37,7 +36,7 @@ function napraviTemu(dn) {
     t.njive[k] = { base: [m(F.base[0]), m(F.base[1])], red: [m(preko(F.base[0], F.rows[0])), m(preko(F.base[1], F.rows[1]))], gap: F.gap, rw: F.rw };
   }
   const m2 = (c) => (t.mnozi === 1 ? c : c.map((v) => v * (0.25 + t.mnozi * 0.75)));
-  t.bankina = t.bankina.map(m2); t.ivica = t.ivica.map(m2); t.ivSenka = t.ivSenka.map(m2); t.asfalt = t.asfalt.map(m2);
+  t.bankina = t.bankina.map(m2); t.sljunak = m2(t.sljunak); t.asfalt = t.asfalt.map(m2);
   if (noc) { t.linija = [200, 200, 190]; t.ivLinija = [210, 210, 200]; }
   t.dalekoPolje = mix(t.njive[dn.njive[0]].base[0], t.magla, 0.62);
   return t;
@@ -91,6 +90,11 @@ function postaviObjekte(put, r) {
   const ima = (k) => dn.pored.includes(k);
   const N = segs.length;
   const stavi = (i, o) => { if (i >= 0 && i < N) segs[i].spr.push(o); };
+  const stubic = putniStubic();
+  for (let i = 24; i < N; i += 46) {
+    stavi(i, { sp: stubic, x: -1.36 });
+    stavi(i, { sp: stubic, x: 1.36 });
+  }
   // stvarni razmaci (segment = 1,1 m): bandere na ~35 m, desno kao na maketi
   if (ima('bandera')) for (let i = 30; i < N; i += 32) stavi(i, { sp: bandera(true, noc), x: 1.75 });
   // topole u grupama
@@ -222,13 +226,11 @@ function crtajTlo(put) {
         }
       }
     }
-    // bankina: prošarana trava (po redu), ivičnjak uži i sa tamnim obrisom
+    // Travnata bankina i uska šljunčana traka uz asfalt.
     fill(row, cx - hw * 1.45, cx + hw * 1.45, u32(mix(BF(t.bankina), mg, hm * 0.8)));
-    fill(row, cx - hw * 1.1, cx + hw * 1.1, u32(mix(B(t.ivica), mg, hm * 0.6)));
-    if (hw > 8) {
-      const isen = u32(mix(t.ivSenka, mg, hm * 0.6));
-      fill(row, cx - hw * 1.1, cx - hw * 1.07, isen); fill(row, cx + hw * 1.07, cx + hw * 1.1, isen);
-    }
+    const sljunak = u32(mix(t.sljunak, mg, hm * 0.7));
+    fill(row, cx - hw * 1.06, cx - hw, sljunak);
+    fill(row, cx + hw, cx + hw * 1.06, sljunak);
     // asfalt: zrno, crne zakrpe na spoju segmenata, tragovi guma i zaprljana ivica
     const asf0 = u32(mix(B(t.asfalt), t.asfaltMagla, hz * 0.5));
     const sav = si !== preSi && hash(si * 37 + 7) < 0.07;

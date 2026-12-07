@@ -101,6 +101,15 @@ function bandera(desno, noc) {
   }, 4, 4, [2, 2], noc);
 }
 
+function putniStubic() {
+  return sprajt('putniStubic', [-3, -20, 3, 1], (g) => {
+    Rk(g, '#aaa99c', -2, -19, 4, 19);
+    Rk(g, '#f4f1df', -2, -19, 3, 17);
+    Rk(g, '#27272c', -2, -16, 4, 6);
+    Rk(g, '#ee6254', -1, -15, 2, 3);
+  });
+}
+
 function putokaz(tekst) {
   return sprajt('putokaz|' + tekst.join('|'), [-37, -66, 37, 1], (g) => {
     const w = 70, h = 34, top = -h - 30;
@@ -326,7 +335,15 @@ function dzip(b, koci) {
       rg.addColorStop(0, `rgba(255,60,60,${koci ? 0.7 : 0.45})`); rg.addColorStop(1, 'rgba(255,60,60,0)');
       g.fillStyle = rg; g.fillRect(lx - 14, y + 4, 35, 34);
     });
-    krug(g, '#0a0a10', x + w / 2, y + 20, 8.5); krug(g, b.deonica === 2 ? '#c8a038' : '#2e2e3c', x + w / 2, y + 20, 5); krug(g, b.deonica === 2 ? '#f4d878' : '#8a8aa0', x + w / 2, y + 20, 1.6);
+    if (b.deonica === 4) {
+      krug(g, '#11131a', 0, y + 20, 11);
+      krug(g, '#454956', 0, y + 20, 7);
+      krug(g, '#242631', 0, y + 20, 4.5);
+      krug(g, '#a6aab2', 0, y + 20, 1.6);
+    } else {
+      Rk(g, '#161822', x + 10, y + 23, w - 20, 1.4);
+      Rk(g, b.deonica === 2 ? '#e25f61' : '#abaeb9', b.deonica === 2 ? x + 3 : -4, y + 18, b.deonica === 2 ? w - 6 : 8, 1.5);
+    }
     g.fillStyle = LGr(g, 0, y + h - 8, 0, y + h - 5, [[0, '#e8eaf0'], [1, '#6a6c78']]); g.fillRect(x + 1, y + h - 8, w - 2, 3);
     Rk(g, '#f4f4f4', x + w / 2 - 11, y + 30, 22, 6);
     g.fillStyle = '#c42a2a'; g.font = '5.4px VT'; g.textBaseline = 'top'; g.textAlign = 'center';
@@ -353,8 +370,17 @@ function policija() {
   return sprajt('policija', [80, 152, 240, 226], (g) => {
     const { x, y, w, h } = AUTO;
     let rg = g.createRadialGradient(x + w / 2, y + h, 4, x + w / 2, y + h, 62); rg.addColorStop(0, 'rgba(0,0,0,0.55)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(x - 30, y + h - 14, w + 60, 24);
-    g.fillStyle = LGr(g, 0, y + 12, 0, y + h, [[0, '#ffffff'], [0.45, '#e3e8ee'], [1, '#a9b0bc']]);
+    g.fillStyle = LGr(g, 0, y + 12, 0, y + h, [[0, '#eef0ee'], [0.45, '#ccd3d8'], [1, '#909ba9']]);
     g.beginPath(); g.moveTo(x + 2, y + 16); g.lineTo(x + w - 2, y + 16); g.lineTo(x + w, y + h - 6); g.lineTo(x, y + h - 6); g.closePath(); g.fill();
+    for (const [rub, unutra] of [[x, x + 6], [x + w, x + w - 6]]) {
+      g.fillStyle = '#7d899b';
+      g.beginPath();
+      g.moveTo(rub, y + h - 6);
+      g.lineTo((rub + unutra) / 2, y + 17);
+      g.lineTo(unutra, y + 22);
+      g.lineTo(unutra, y + h - 6);
+      g.fill();
+    }
     g.fillStyle = LGr(g, 0, y, 0, y + 16, [[0, '#f6f8fb'], [1, '#c9ced8']]); g.beginPath(); g.moveTo(x + 12, y + 1); g.lineTo(x + w - 12, y + 1); g.lineTo(x + w - 6, y + 16); g.lineTo(x + 6, y + 16); g.closePath(); g.fill();
     g.fillStyle = LGr(g, x, y, x + w, y + 14, [[0, '#101a30'], [0.35, '#2c4470'], [0.42, '#9ab4e0'], [0.5, '#2c4470'], [1, '#0e1628']]);
     g.beginPath(); g.moveTo(x + 15, y + 3); g.lineTo(x + w - 15, y + 3); g.lineTo(x + w - 10, y + 14); g.lineTo(x + 10, y + 14); g.closePath(); g.fill();
@@ -367,7 +393,7 @@ function policija() {
       Rk(g, '#ffa020', lx + (lx < x + 40 ? 15.5 : -5.5), y + 36, 5, 5);
     });
     Rk(g, '#f6f6f6', x + w / 2 - 15, y + 36, 30, 8); Rk(g, '#1f4fa0', x + w / 2 - 15, y + 36, 3, 8);
-    g.fillStyle = LGr(g, 0, y + h - 7, 0, y + h - 3, [[0, '#f4f6fa'], [0.5, '#8a8e9a'], [1, '#3a3c44']]); g.fillRect(x - 1, y + h - 7, w + 2, 4);
+    g.fillStyle = LGr(g, 0, y + h - 7, 0, y + h - 3, [[0, '#8a94a2'], [0.35, '#454b58'], [1, '#222631']]); g.fillRect(x - 1, y + h - 7, w + 2, 4);
     [x + 3, x + w - 20].forEach((tx) => { g.fillStyle = LGr(g, 0, y + h - 4, 0, y + h + 3, [[0, '#2a2a30'], [1, '#050507']]); g.fillRect(tx, y + h - 4, 17, 7); for (let k = 0; k < 5; k++) Rk(g, '#3a3a42', tx + 1 + k * 3.3, y + h - 3.5, 1.2, 6); });
     g.fillStyle = LGr(g, 0, y - 6, 0, y, [[0, '#3a3a46'], [1, '#15151c']]); g.fillRect(x + 20, y - 6, w - 40, 6);
   }, 2, 1);

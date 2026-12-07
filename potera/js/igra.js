@@ -5,7 +5,7 @@
 const DEONICE = window.UG_DEONICE, BEGUNCI = window.UG_BEGUNCI, REPLIKE = window.UG_REPLIKE, PREDMETI = window.UG_PREDMETI;
 const DISP = REPLIKE.dispecerka;
 const DZIP_START = 75000;   // džip kreće ~415 m ispred (u igri piše "2 km"; km na tabli su skraćeni)
-const POL_SC = 0.366 * SU * PF / PLAYER_DZ;   // crtež policijskog auta sa makete (96 jedinica) → 1,62 m na njegovoj daljini
+const POL_SC = 0.34 * SU * PF / PLAYER_DZ;   // razmera crteža policijskog auta
 
 // ---------- canvasi ----------
 const ekran = document.getElementById('ekran');
@@ -18,7 +18,7 @@ const crtSloj = (() => {
   const c = document.createElement('canvas'); c.width = OW; c.height = OH;
   const x = c.getContext('2d');
   // skenlinije: svaki drugi red
-  x.fillStyle = 'rgba(0,0,0,0.13)'; for (let y = 0; y < OH; y += 2) x.fillRect(0, y + 1, OW, 1);
+  x.fillStyle = 'rgba(0,0,0,0.075)'; for (let y = 0; y < OH; y += 2) x.fillRect(0, y + 1, OW, 1);
   // blagi RGB razliv na ivicama: levo crvenkasto, desno plavicasto (kao na starom monitoru)
   const rgb = x.createLinearGradient(0, 0, OW, 0);
   rgb.addColorStop(0, 'rgba(255,48,48,0.14)'); rgb.addColorStop(0.1, 'rgba(255,48,48,0)');
@@ -427,7 +427,8 @@ function predmetiKorak() {
     if (!it.pogodjen && S.faza === 'voznja' && dz > -60 && dz < DUZ_AUTA && Math.abs(it.x - S.x) < POL_PW + 0.08 && it.h < 380) {
       it.pogodjen = true;
       const P = PREDMETI[it.tip];
-      S.v = Math.max(0, S.v - P.usporenje); S.skor += P.poeni; S.shake = 0.2; Zvuk.efekat(it.tip === 'kesa_novca' ? 'novac' : 'predmet');
+      S.v = Math.max(0, S.v - P.usporenje); S.skor += P.poeni; S.shake = 0.2;
+      Zvuk.efekat(it.tip === 'kesa_novca' ? 'novac' : it.tip === 'fascikla' ? 'fascikla' : 'predmet');
       iskace(`${P.naziv} +${P.poeni}`, 160, 130, '#ffffff');
       if (it.tip === 'fascikla') S.papiri = 1.0;
       if (it.tip === 'kesa_novca') for (let i = 0; i < 8; i++) S.novc.push({ z: it.z + 300, x: it.x + (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 1.2, h: 50, vh: 400 + Math.random() * 400, v: S.v * 0.8, rot: 0, vr: (Math.random() - 0.5) * 14 });
@@ -681,7 +682,30 @@ function crtajPolicija() {
     const rg = g.createRadialGradient(ax, ay, 0, ax, ay, ar * 2); rg.addColorStop(0, `rgba(230,230,240,${0.5 * (1 - ph)})`); rg.addColorStop(1, 'rgba(230,230,240,0)');
     g.fillStyle = rg; g.fillRect(ax - ar * 2, ay - ar * 2, ar * 4, ar * 4);
   }
+  const faza = Math.floor(S.tSve * 6) % 2;
+  const odsjaj = faza ? '255,62,52' : '62,125,255';
+  if (S.sirena) {
+    g.save();
+    g.translate(x + w / 2 + (faza ? 22 : -22), y + h + 2);
+    g.scale(1, 0.19);
+    const svetlo = g.createRadialGradient(0, 0, 0, 0, 0, 58);
+    svetlo.addColorStop(0, `rgba(${odsjaj},0.48)`);
+    svetlo.addColorStop(1, `rgba(${odsjaj},0)`);
+    Rk(g, svetlo, -58, -58, 116, 116);
+    g.restore();
+  }
   crtajKes(g, policija(), 0, 0, 1);
+  if (S.sirena) {
+    const lx = x + w / 2 + (faza ? 22 : -22);
+    g.save();
+    g.translate(lx, y + 18);
+    g.scale(1, 0.35);
+    const svetlo = g.createRadialGradient(0, 0, 0, 0, 0, 21);
+    svetlo.addColorStop(0, `rgba(${odsjaj},0.55)`);
+    svetlo.addColorStop(1, `rgba(${odsjaj},0)`);
+    Rk(g, svetlo, -21, 0, 42, 21);
+    g.restore();
+  }
   // turbo plamen
   if (S.turboT > 0) {
     const fl = 5 + Math.random() * 5;
@@ -692,7 +716,6 @@ function crtajPolicija() {
   // kočenje (i noću stalno): stop svetla sijaju
   if (S.dn.svetla || (Ulaz.drzi('koc') && S.faza === 'voznja' && !IGRA.demo)) [x + 10, x + w - 10].forEach((lx) => { const rg = g.createRadialGradient(lx, y + 38, 0, lx, y + 38, 18); rg.addColorStop(0, 'rgba(255,60,60,0.55)'); rg.addColorStop(1, 'rgba(255,60,60,0)'); g.fillStyle = rg; g.fillRect(lx - 18, y + 20, 36, 36); });
   // rotacija: trepće kad je džip blizu
-  const faza = Math.floor(S.tSve * 6) % 2;
   const plavo = !S.sirena || faza === 0, crveno = !S.sirena || faza === 1;
   g.fillStyle = LGr(g, 0, y - 5, 0, y - 1, plavo ? [[0, '#8ab0ff'], [1, '#1a4ad8']] : [[0, '#2a3a6a'], [1, '#121c40']]); g.fillRect(x + 21, y - 5, 26, 4);
   g.fillStyle = LGr(g, 0, y - 5, 0, y - 1, crveno ? [[0, '#ff9a9a'], [1, '#d81a1a']] : [[0, '#5a2a2a'], [1, '#2a0a0a']]); g.fillRect(x + w - 47, y - 5, 26, 4);
@@ -721,7 +744,8 @@ function crtajEkran(al) {
   O.drawImage(buf, sx, sy, OW, OH);
   if (PODESAVANJA.crt) {
     bg.globalCompositeOperation = 'copy'; bg.filter = 'blur(1.2px)'; bg.drawImage(buf, 0, 0, 160, 112); bg.filter = 'none';
-    O.save(); O.globalAlpha = 0.28; O.globalCompositeOperation = 'lighter'; O.imageSmoothingQuality = 'high'; O.drawImage(blm, sx, sy, OW, OH); O.restore();
+    O.save(); O.globalAlpha = 0.16; O.globalCompositeOperation = 'lighter'; O.imageSmoothingQuality = 'high'; O.drawImage(blm, sx, sy, OW, OH); O.restore();
+    O.drawImage(crtSloj, 0, 0);
   }
   // oštri natpisi na autu
   O.save(); transformAuta(O, K4, sx, sy);
@@ -741,7 +765,6 @@ function crtajEkran(al) {
   if (S.faza !== 'pauza' && !IGRA.demo) crtajPoruku();
   crtajIskacuce();
   crtajNatpiseFaze();
-  if (PODESAVANJA.crt) O.drawImage(crtSloj, 0, 0);
   if (PODESAVANJA.fps) txt(`${FPS.v} FPS`, 20, OH - 30, 14, '#7dffb0', 'PS', true);   // dole levo, van okvira brzine
 }
 
@@ -794,6 +817,16 @@ function crtajHUD() {
 function crtajPoruku() {
   const p = S.poruka;
   if (!p) return;
+  if (S.faza === 'voznja') {
+    const x = 40, y = 160, w = 728, h = 66;
+    O.fillStyle = 'rgba(10,8,24,0.9)'; O.fillRect(x, y, w, h);
+    Rk(O, '#9fd3ff', x, y, 3, h);
+    crtajPortret(O, p.portret, x + 9, y + 7, 52);
+    txt(p.ko, x + 72, y + 5, 21, '#9fd3ff', 'VT', false);
+    O.font = '26px VT'; O.textAlign = 'left'; O.textBaseline = 'top'; O.fillStyle = '#fff';
+    O.fillText(p.tekst, x + 72, y + 30, w - 88);
+    return;
+  }
   const bx = 48, by = 196;
   O.fillStyle = 'rgba(10,8,24,0.85)'; O.fillRect(bx - 8, by - 8, 168, 168); O.strokeStyle = '#9fd3ff'; O.lineWidth = 4; O.strokeRect(bx - 8, by - 8, 168, 168);
   O.save(); O.beginPath(); O.rect(bx, by, 152, 152); O.clip();

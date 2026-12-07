@@ -7,11 +7,22 @@
 const Zvuk = (() => {
   let AC = null, izlaz, busM, busE, ehoUlaz, sumBuf;
   let motor = null, sir = null, skr = null, pra = null;
+  let efekatDo = 0;
+
+  function talasMotora(ctx) {
+    // Dva izduvna impulsa po obrtaju, sa blagom razlikom u jačini.
+    return ctx.createPeriodicWave(
+      new Float32Array([0, 0.19, 0.8, 0.12, 0.55, 0.08, 0.31, 0.05, 0.19, 0, 0.1]),
+      new Float32Array(11),
+    );
+  }
 
   // ---------- osnova ----------
   function gradi(ctx, stalni) {
     AC = ctx;
-    const komp = ctx.createDynamicsCompressor(); komp.threshold.value = -16; komp.ratio.value = 4; komp.connect(ctx.destination);
+    const komp = ctx.createDynamicsCompressor();
+    komp.threshold.value = -18; komp.ratio.value = 4; komp.attack.value = 0.004; komp.release.value = 0.16;
+    komp.connect(ctx.destination);
     izlaz = ctx.createGain(); izlaz.gain.value = 0.9; izlaz.connect(komp);
     busM = ctx.createGain(); busM.gain.value = 0; busM.connect(izlaz);
     busE = ctx.createGain(); busE.gain.value = 0; busE.connect(izlaz);
@@ -28,15 +39,20 @@ const Zvuk = (() => {
 
   // motor, sirena, škripa i prašina sviraju stalno, menja im se samo jačina i visina
   function gradiStalne(ctx) {
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600; lp.Q.value = 3;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.65;
     const g = ctx.createGain(); g.gain.value = 0; lp.connect(g); g.connect(busE);
-    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), o3 = ctx.createOscillator();
-    o1.type = 'sawtooth'; o2.type = 'sawtooth'; o2.detune.value = 18; o3.type = 'square';
-    [o1, o2, o3].forEach((o) => { o.frequency.value = 40; o.connect(lp); o.start(); });
-    motor = { o1, o2, o3, lp, g };
+    const puls = ctx.createOscillator();
+    puls.setPeriodicWave(talasMotora(ctx));
+    puls.frequency.value = 15; puls.connect(lp); puls.start();
 
-    const so = ctx.createOscillator(); so.type = 'square';
-    const sl = ctx.createBiquadFilter(); sl.type = 'lowpass'; sl.frequency.value = 2200;
+    const usis = ctx.createBufferSource(); usis.buffer = sumBuf; usis.loop = true;
+    const usisFilter = ctx.createBiquadFilter(); usisFilter.type = 'bandpass'; usisFilter.frequency.value = 550; usisFilter.Q.value = 0.8;
+    const usisGain = ctx.createGain(); usisGain.gain.value = 0;
+    usis.connect(usisFilter); usisFilter.connect(usisGain); usisGain.connect(g); usis.start();
+    motor = { puls, lp, g, usisFilter, usisGain, brzina: null, prekidDo: 0 };
+
+    const so = ctx.createOscillator(); so.type = 'triangle'; so.frequency.value = 540;
+    const sl = ctx.createBiquadFilter(); sl.type = 'lowpass'; sl.frequency.value = 1750; sl.Q.value = 0.7;
     const sg = ctx.createGain(); sg.gain.value = 0; so.connect(sl); sl.connect(sg); sg.connect(busE); so.start();
     sir = { o: so, g: sg };
 
@@ -46,8 +62,8 @@ const Zvuk = (() => {
       const gg = ctx.createGain(); gg.gain.value = 0; src.connect(fi); fi.connect(gg); gg.connect(busE); src.start();
       return { g: gg, f: fi };
     };
-    skr = sum('bandpass', 2300, 5);
-    pra = sum('lowpass', 420, 1);
+    skr = sum('bandpass', 1650, 2.8);
+    pra = sum('bandpass', 340, 0.85);
   }
 
   function otkljucaj() {
@@ -86,6 +102,7 @@ const Zvuk = (() => {
   }
   function sum(t, dur, vol, tip, f, bus, opc) {
     const s = AC.createBufferSource(); s.buffer = sumBuf; s.playbackRate.value = (opc && opc.brz) || 1;
+    s.loop = dur * s.playbackRate.value > 0.5;
     const fi = AC.createBiquadFilter(); fi.type = tip; fi.frequency.setValueAtTime(f, t); fi.Q.value = (opc && opc.q) || 1;
     if (opc && opc.fDo) fi.frequency.exponentialRampToValueAtTime(opc.fDo, t + dur);
     const g = AC.createGain(); env(g, t, (opc && opc.a) || 0.002, vol, (opc && opc.d) || dur / 3, t + dur + 0.05);
@@ -95,42 +112,104 @@ const Zvuk = (() => {
 
   // ---------- efekti ----------
   const EFEKTI = {
-    sudar(t) { sum(t, 0.4, 0.7, 'lowpass', 900, busE, { d: 0.12 }); osc('sine', 95, t, 0.3, 0.7, busE, { do: 38, d: 0.1 }); },
-    okrzni(t) { sum(t, 0.16, 0.35, 'bandpass', 1600, busE, { q: 2, d: 0.05 }); },
+    sudar(t) {
+      sum(t, 0.27, 0.48, 'lowpass', 1700, busE, { fDo: 440, d: 0.07 });
+      osc('sine', 112, t, 0.27, 0.42, busE, { do: 39, za: 0.14, d: 0.09 });
+      sum(t + 0.026, 0.13, 0.23, 'bandpass', 1750, busE, { fDo: 730, d: 0.035 });
+    },
+    okrzni(t) {
+      sum(t, 0.22, 0.33, 'bandpass', 2450, busE, { fDo: 750, q: 1.8, a: 0.02, d: 0.065 });
+      osc('triangle', 390, t, 0.09, 0.07, busE, { do: 165, d: 0.025 });
+    },
     udarac(t) {
-      osc('square', 220, t, 0.3, 0.22, busE, { d: 0.08, lp: 3000 }); osc('square', 331, t, 0.3, 0.18, busE, { d: 0.07, lp: 3000 });
-      sum(t, 0.12, 0.4, 'highpass', 3000, busE, { d: 0.03 }); osc('sine', 110, t, 0.2, 0.6, busE, { do: 45, d: 0.07 });
+      osc('triangle', 165, t, 0.22, 0.44, busE, { do: 52, za: 0.10, d: 0.07 });
+      sum(t, 0.19, 0.46, 'lowpass', 2600, busE, { fDo: 650, d: 0.045 });
+      osc('sine', 585, t + 0.009, 0.12, 0.12, busE, { do: 440, d: 0.038 });
+      osc('sine', 923, t + 0.012, 0.09, 0.065, busE, { d: 0.025 });
     },
-    turbo(t) { sum(t, 0.7, 0.35, 'bandpass', 400, busE, { fDo: 3200, q: 3, a: 0.05, d: 0.3 }); osc('sawtooth', 70, t, 0.7, 0.18, busE, { do: 180, lp: 900, a: 0.05, d: 0.3 }); },
-    predmet(t) { osc('sine', 130, t, 0.18, 0.55, busE, { do: 55, d: 0.06 }); sum(t, 0.12, 0.3, 'lowpass', 700, busE, { d: 0.04 }); },
-    novac(t) { [1320, 1568, 2093].forEach((f, i) => osc('triangle', f, t + i * 0.05, 0.12, 0.18, busE, { d: 0.05 })); },
-    novcanica(t) { osc('triangle', 1046, t, 0.05, 0.16, busE, { d: 0.03 }); osc('triangle', 1568, t + 0.05, 0.1, 0.16, busE, { d: 0.05 }); },
-    pecat(t) { osc('sine', 85, t, 0.5, 0.9, busE, { do: 30, d: 0.18 }); sum(t, 0.25, 0.6, 'lowpass', 600, busE, { d: 0.08 }); },
-    menjac(t) { osc('square', 2200, t, 0.015, 0.12, busE, { d: 0.006 }); osc('sine', 140, t, 0.05, 0.3, busE, { do: 80, d: 0.02 }); },
-    klik(t) { osc('square', 1300, t, 0.03, 0.12, busE, { d: 0.01 }); },
-    radio(t) { sum(t, 0.09, 0.18, 'bandpass', 1800, busE, { q: 4, d: 0.04 }); osc('sine', 1400, t + 0.07, 0.07, 0.12, busE, { d: 0.03 }); },
-    start(t) { osc('sine', 880, t, 0.09, 0.2, busE, { d: 0.05 }); osc('sine', 1320, t + 0.12, 0.14, 0.2, busE, { d: 0.07 }); },
-    tik(t) { sum(t, 0.014, 0.14, 'highpass', 4200, busE, { d: 0.004, brz: 1.5 }); },
-    disk(t) { osc('square', 70, t, 0.025, 0.3, busE, { d: 0.01, lp: 500 }); sum(t, 0.02, 0.2, 'bandpass', 1200, busE, { d: 0.006 }); },
-    // pogon diska dok čita (zujanje motora) - 3,5 s
-    pogon(t) { osc('sawtooth', 48, t, 3.5, 0.14, busE, { lp: 260, a: 0.15, d: 2.5 }); sum(t, 3.5, 0.05, 'bandpass', 900, busE, { q: 2, a: 0.2, d: 2.5 }); },
-    // džingl kad se učita: UnderGRAND akord naviše
+    turbo(t) {
+      sum(t, 0.74, 0.39, 'bandpass', 480, busE, { fDo: 1900, q: 1.8, a: 0.09, d: 0.22 });
+      osc('sine', 190, t, 0.62, 0.12, busE, { do: 820, za: 0.4, a: 0.08, d: 0.18 });
+      sum(t + 0.48, 0.24, 0.20, 'bandpass', 2100, busE, { fDo: 620, a: 0.02, d: 0.065 });
+    },
+    predmet(t) {
+      osc('triangle', 142, t, 0.16, 0.28, busE, { do: 56, d: 0.045 });
+      sum(t, 0.09, 0.28, 'lowpass', 1250, busE, { d: 0.028 });
+    },
+    fascikla(t) {
+      sum(t, 0.17, 0.38, 'bandpass', 2300, busE, { fDo: 820, d: 0.045 });
+      sum(t + 0.055, 0.16, 0.18, 'bandpass', 1650, busE, { fDo: 640, d: 0.055 });
+    },
+    novac(t) {
+      sum(t, 0.13, 0.27, 'lowpass', 1300, busE, { d: 0.038 });
+      [784, 1175, 1568].forEach((f, i) => osc('triangle', f, t + 0.045 + i * 0.047, 0.17, 0.12, busE, { d: 0.055 }));
+    },
+    novcanica(t) {
+      osc('sine', 988, t, 0.08, 0.105, busE, { d: 0.025 });
+      osc('triangle', 1480, t + 0.037, 0.12, 0.09, busE, { d: 0.04 });
+    },
+    pecat(t) {
+      osc('sine', 97, t, 0.3, 0.52, busE, { do: 36, za: 0.14, d: 0.09 });
+      sum(t, 0.14, 0.47, 'lowpass', 960, busE, { fDo: 310, d: 0.04 });
+      sum(t + 0.07, 0.07, 0.14, 'bandpass', 950, busE, { d: 0.02 });
+    },
+    menjac(t) {
+      sum(t, 0.052, 0.23, 'bandpass', 1100, busE, { fDo: 460, d: 0.015 });
+      osc('triangle', 154, t + 0.027, 0.07, 0.14, busE, { do: 77, d: 0.023 });
+    },
+    klik(t) {
+      osc('triangle', 845, t, 0.052, 0.135, busE, { do: 525, d: 0.018 });
+    },
+    radio(t) {
+      sum(t, 0.082, 0.26, 'bandpass', 1400, busE, { fDo: 920, q: 1.7, d: 0.026 });
+      osc('triangle', 980, t + 0.053, 0.08, 0.093, busE, { do: 820, d: 0.035 });
+    },
+    start(t) {
+      osc('triangle', 659, t, 0.12, 0.16, busE, { d: 0.045 });
+      osc('triangle', 988, t + 0.105, 0.18, 0.15, busE, { d: 0.065 });
+    },
+    tik(t) {
+      sum(t, 0.023, 0.10, 'bandpass', 2450, busE, { d: 0.006, brz: 1.3 });
+    },
+    disk(t) {
+      osc('triangle', 165, t, 0.043, 0.17, busE, { do: 85, d: 0.013 });
+      sum(t, 0.042, 0.25, 'bandpass', 1450, busE, { d: 0.012 });
+    },
+    pogon(t) {
+      osc('triangle', 42, t, 3.2, 0.12, busE, { do: 72, za: 0.55, a: 0.15, d: 1.4 });
+      sum(t, 3.2, 0.12, 'bandpass', 630, busE, { fDo: 950, a: 0.22, d: 1.35 });
+    },
     dzingl(t) {
-      [72, 76, 79, 84].forEach((m, i) => { const f = 440 * Math.pow(2, (m - 69) / 12); osc('square', f, t + i * 0.09, i === 3 ? 0.7 : 0.16, 0.13, busE, { lp: 3000, d: i === 3 ? 0.25 : 0.06 }); osc('triangle', f * 2, t + i * 0.09, 0.3, 0.06, busE, { d: 0.1 }); });
-      osc('sawtooth', 65.4, t + 0.27, 0.7, 0.2, busE, { lp: 600, d: 0.3 });
+      [72, 76, 79, 84].forEach((m, i) => {
+        const f = mtof(m), at = t + i * 0.085;
+        osc('triangle', f, at, i === 3 ? 0.65 : 0.22, 0.15, busE, { d: i === 3 ? 0.19 : 0.075 });
+        osc('sine', f * 2, at, 0.16, 0.055, busE, { d: 0.04 });
+      });
+      osc('triangle', 130.8, t + 0.255, 0.46, 0.20, busE, { d: 0.16 });
     },
-    // sirena "uuu-iii" na polasku i motor koji se vrti u prazno
-    whoop(t) { const o = osc('square', 520, t, 1.1, 0.12, busE, { lp: 2400, a: 0.05, d: 0.6 }); o.frequency.linearRampToValueAtTime(1150, t + 0.45); o.frequency.linearRampToValueAtTime(600, t + 1.05); },
-    rev(t) { const o = osc('sawtooth', 55, t, 1.0, 0.22, busE, { lp: 700, a: 0.03, d: 0.5 }); o.frequency.linearRampToValueAtTime(190, t + 0.35); o.frequency.linearRampToValueAtTime(80, t + 0.95); },
+    whoop(t) {
+      const o = osc('triangle', 460, t, 1.0, 0.12, busE, { lp: 1800, a: 0.075, d: 0.32 });
+      o.frequency.linearRampToValueAtTime(940, t + 0.38);
+      o.frequency.linearRampToValueAtTime(510, t + 0.94);
+    },
+    rev(t) {
+      const o = osc('triangle', 17, t, 0.82, 0.15, busE, { lp: 860, lpDo: 380, a: 0.1, d: 0.25 });
+      o.setPeriodicWave(talasMotora(AC));
+      o.frequency.exponentialRampToValueAtTime(62, t + 0.32);
+      o.frequency.exponentialRampToValueAtTime(21, t + 0.78);
+    },
   };
+  const istaknutiEfekti = { sudar: 0.23, udarac: 0.20, radio: 0.16, pecat: 0.22, turbo: 0.28 };
   function efekat(ime) {
     if (!AC || AC.state !== 'running' || !EFEKTI[ime]) return;
-    try { EFEKTI[ime](AC.currentTime + 0.005); } catch (e) { /* tiho */ }
+    const t = AC.currentTime + 0.005;
+    if (istaknutiEfekti[ime]) efekatDo = Math.max(efekatDo, t + istaknutiEfekti[ime]);
+    try { EFEKTI[ime](t); } catch (e) { /* tiho */ }
   }
 
   // ---------- instrumenti muzike ----------
-  const vel = { bas: 0.30, stab: 0.05, pad: 0.035, lead: 0.11 };
-  function bas(t, f, dur, jac) { osc('sawtooth', f, t, dur, vel.bas * (jac || 1), busM, { lp: 1600, lpDo: 260, q: 5, d: Math.max(0.05, dur / 2) }); }
+  const vel = { bas: 0.26, stab: 0.05, pad: 0.038, lead: 0.10 };
+  function bas(t, f, dur, jac) { osc('sawtooth', f, t, dur, vel.bas * (jac || 1), busM, { lp: 1250, lpDo: 310, q: 2.4, d: Math.max(0.05, dur / 2) }); }
   function stab(t, fs, dur) { fs.forEach((f) => { osc('square', f, t, dur, vel.stab, busM, { lp: 2000, lpDo: 700, detune: -7, d: dur / 2 }); osc('square', f, t, dur, vel.stab, busM, { lp: 2000, lpDo: 700, detune: 7, d: dur / 2 }); }); }
   function pad(t, fs, dur, mek) { fs.forEach((f) => { osc(mek ? 'sine' : 'triangle', f, t, dur, vel.pad, busM, { a: mek ? 0.02 : 0.15, d: dur * 0.6 }); osc('sawtooth', f, t, dur, vel.pad * 0.4, busM, { a: 0.2, d: dur * 0.6, lp: 1200, detune: 9 }); }); }
   function lead(t, f, dur, inst) {
@@ -146,7 +225,7 @@ const Zvuk = (() => {
     }
     if (inst === 'rodos') { osc('sine', f, t, dur, v * 0.9, busM, { a: 0.01, d: dur * 0.5, eho: true }); osc('sine', f * 2, t, dur, v * 0.25, busM, { a: 0.005, d: 0.08 }); return; }
     if (inst === 'hor') { [-12, 12].forEach((dt) => { const o = osc('sawtooth', f, t, dur, v * 0.45, busM, { a: 0.05, d: dur * 0.8, lp: 1500, detune: dt, eho: true }); vibrato(o, t, 4.5, 6); }); return; }
-    if (inst === 'testera') { const o = osc('sawtooth', f, t, dur, v * 0.8, busM, { lp: 3200, lpDo: 1400, d: dur * 0.6, eho: true }); vibrato(o, t + 0.12, 6, 12); return; }
+    if (inst === 'testera') { const o = osc('sawtooth', f, t, dur, v * 0.72, busM, { lp: 2550, lpDo: 1250, d: dur * 0.6, eho: true }); vibrato(o, t + 0.12, 6, 12); return; }
     if (inst === 'truba') { osc('sawtooth', f, t, dur, v, busM, { lp: 600, lpDo: 2600, a: 0.03, d: dur * 0.8 }); osc('square', f, t, dur, v * 0.4, busM, { lp: 1800, a: 0.03, d: dur * 0.8, detune: 6 }); return; }
     const o = osc('square', f, t, dur, v * 0.8, busM, { lp: 2600, d: dur * 0.7, eho: true }); vibrato(o, t + 0.1, 5.5, 10);
   }
@@ -154,9 +233,9 @@ const Zvuk = (() => {
     const l = AC.createOscillator(), g = AC.createGain(); l.frequency.value = brz; g.gain.value = cent;
     l.connect(g); g.connect(o.detune); l.start(t); l.stop(t + 4);
   }
-  function kick(t, j) { osc('sine', 150, t, 0.16, 0.85 * (j || 1), busM, { do: 42, za: 0.12, d: 0.06 }); }
-  function snare(t, j) { sum(t, 0.14, 0.38 * (j || 1), 'highpass', 1400, busM, { d: 0.045 }); osc('triangle', 190, t, 0.08, 0.25 * (j || 1), busM, { d: 0.03 }); }
-  function hat(t, otv, j) { sum(t, otv ? 0.16 : 0.035, (otv ? 0.12 : 0.09) * (j || 1), 'highpass', 7200, busM, { d: otv ? 0.06 : 0.012, brz: 1.3 }); }
+  function kick(t, j) { osc('sine', 132, t, 0.16, 0.71 * (j || 1), busM, { do: 48, za: 0.075, d: 0.055 }); }
+  function snare(t, j) { sum(t, 0.14, 0.33 * (j || 1), 'bandpass', 2550, busM, { q: 0.75, d: 0.041 }); osc('triangle', 185, t, 0.09, 0.22 * (j || 1), busM, { do: 135, d: 0.03 }); }
+  function hat(t, otv, j) { sum(t, otv ? 0.16 : 0.035, (otv ? 0.10 : 0.07) * (j || 1), 'highpass', 6500, busM, { d: otv ? 0.052 : 0.011, brz: 1.2 }); }
   function cinela(t) { sum(t, 1.2, 0.16, 'highpass', 5000, busM, { d: 0.5 }); }
 
   // ---------- pesme (naše) ----------
@@ -221,7 +300,7 @@ const Zvuk = (() => {
       }, red: ['A', 'B', 'A', 'C', 'C+', 'B'] },
 
     // deonica 4: noć, granica - najbrža, breakbeat i testera
-    granica: { bpm: 165, inst: 'testera', bas: '1.1.1.1.1.1.1.8.', stab: 'x..x..x...x..x..',
+    granica: { bpm: 165, tiho: 0.82, inst: 'testera', bas: '1.1.1.1.1.1.1.8.', stab: 'x..x..x...x..x..',
       bubanj: { k: 'x.....x.x.....x.', s: '....x.......x..x', h: 'xxxxxxxxxxxxxxxx' },
       delovi: {
         A: { akordi: ['Dm', 'Bb', 'C', 'A'], mel: [
@@ -327,26 +406,45 @@ const Zvuk = (() => {
 
   // ---------- poziva se iz petlje svaki frejm ----------
   // st = { motor: {v, menjac, gas, turbo} | null, sirena, skripa 0..1, prasina 0..1, muzika: ime | null, tempo, pojacano, pauza, tisina }
-  let zadnjaSir = -1;
   function azuriraj(st) {
     if (!AC) return;
     const t = AC.currentTime, P = PODESAVANJA;
     const mJ = P.muzikaIskl || st.tisina ? 0 : P.muzika * 0.6 * (st.pauza ? 0.35 : 1);
     const eJ = P.efektiIskl || st.tisina ? 0 : P.efekti * 0.85;
-    busM.gain.setTargetAtTime(mJ, t, 0.05); busE.gain.setTargetAtTime(eJ, t, 0.05);
+    const istakni = eJ > 0 && t < efekatDo;
+    busM.gain.setTargetAtTime(mJ * (istakni ? 1 - eJ * 0.32 : 1), t, istakni ? 0.027 : 0.10);
+    busE.gain.setTargetAtTime(eJ, t, 0.05);
     if (motor) {
       const m = st.pauza ? null : st.motor;
-      let f = 32;
-      if (m) f = (m.menjac === 'LO' ? 44 + Math.min(m.v, 175) / 175 * 125 : 36 + m.v / MAXV * 105) * (m.turbo ? 1.15 : 1);
-      [motor.o1, motor.o2].forEach((o) => o.frequency.setTargetAtTime(f, t, 0.06));
-      motor.o3.frequency.setTargetAtTime(f / 2, t, 0.06);
-      motor.lp.frequency.setTargetAtTime(380 + f * 7, t, 0.06);
-      motor.g.gain.setTargetAtTime(m ? (m.gas ? 0.11 : 0.065) : 0, t, 0.08);
-      const sOn = st.sirena && !st.pauza, faza = Math.floor(t / 0.42) % 2;
-      if (faza !== zadnjaSir) { zadnjaSir = faza; sir.o.frequency.setTargetAtTime(faza ? 880 : 660, t, 0.004); }
-      sir.g.gain.setTargetAtTime(sOn ? 0.035 : 0, t, 0.05);
-      skr.g.gain.setTargetAtTime(st.pauza ? 0 : (st.skripa || 0) * 0.09, t, 0.06);
-      pra.g.gain.setTargetAtTime(st.pauza ? 0 : (st.prasina || 0) * 0.28, t, 0.08);
+      if (m) {
+        if (motor.brzina && motor.brzina !== m.menjac) motor.prekidDo = t + 0.11;
+        motor.brzina = m.menjac;
+        const opterecenje = t < motor.prekidDo ? 0 : m.turbo ? 1 : m.gas ? 0.75 : 0.16;
+        const obrtaji = 880 + (m.menjac === 'LO' ? Math.min(m.v, 175) * 30 : m.v * 15.5) + (m.turbo ? 460 : 0);
+        motor.puls.frequency.setTargetAtTime(obrtaji / 60, t, m.gas ? 0.045 : 0.085);
+        motor.lp.frequency.setTargetAtTime(230 + obrtaji * (0.045 + opterecenje * 0.15), t, 0.065);
+        motor.usisFilter.frequency.setTargetAtTime(430 + obrtaji * 0.14, t, 0.07);
+        motor.usisGain.gain.setTargetAtTime(opterecenje * 0.48, t, 0.045);
+        motor.g.gain.setTargetAtTime(0.045 + opterecenje * 0.14, t, 0.045);
+      } else {
+        motor.g.gain.setTargetAtTime(0, t, 0.04);
+        if (!st.pauza) {
+          motor.brzina = null;
+          motor.prekidDo = 0;
+        }
+      }
+      const sOn = st.sirena && !st.pauza;
+      if (sOn) {
+        const luk = 0.5 - 0.5 * Math.cos(t * 2 * Math.PI / 1.25);
+        sir.o.frequency.setTargetAtTime(525 + luk * 365, t, 0.035);
+      }
+      sir.g.gain.setTargetAtTime(sOn ? 0.059 : 0, t, 0.055);
+      const skripa = st.pauza ? 0 : st.skripa || 0;
+      const prasina = st.pauza ? 0 : st.prasina || 0;
+      skr.f.frequency.setTargetAtTime(1480 + skripa * 820, t, 0.07);
+      skr.g.gain.setTargetAtTime(skripa * 0.15, t, 0.06);
+      pra.f.frequency.setTargetAtTime(260 + prasina * 360, t, 0.09);
+      pra.g.gain.setTargetAtTime(prasina * 0.22, t, 0.08);
     }
     pustiMuziku(st.muzika || null);
     M.tempo = st.tempo || 1; M.pojacano = !!st.pojacano;
