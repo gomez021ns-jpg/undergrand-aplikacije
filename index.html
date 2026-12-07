@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UnderGRAND aplikacije</title>
-<meta name="description" content="UnderGRAND web aplikacije: sportski rezultati, pravila društvenih igara, Riftbound collection i igre Punkman, Nenadležni primat, E ne'š kolega!!! i Potera do Horgoša">
+<meta name="description" content="UnderGRAND Retro Arcade: šest retro igara (Punkman, Nenadležni primat, E ne'š kolega!!!, Potera do Horgoša, Donkey Kong, Formula 021) i programi: Sport, Riftbound collection i Društvene igre">
 <link rel="icon" href="sport/assets/app.ico">
 <style>
   :root {
@@ -17,22 +17,56 @@
     .logo { background: #101214; border-radius: 10px; padding: 4px 8px; }
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { background: var(--header); border-bottom: 1px solid rgb(240 162 59 / .3); }
-  .top { max-width: 1100px; margin: 0 auto; padding: 16px; display: flex; align-items: center; gap: 18px; }
+  .top { max-width: 1100px; margin: 0 auto; padding: 16px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .logo { height: 56px; display: block; }
   .sep { width: 2px; align-self: stretch; margin: 8px 0; background: var(--line); }
   h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 5px; line-height: 1.1; }
   .slogan { margin: 3px 0 0; color: var(--muted); font-size: 14px; }
+  nav.tabs { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  nav.tabs a { padding: 7px 16px; border: 1px solid var(--line); border-radius: 999px; color: inherit; text-decoration: none; font-size: 13px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
+  nav.tabs a:hover, nav.tabs a:focus-visible { background: var(--acc); border-color: var(--acc); color: var(--acc-on); outline: none; }
   main { max-width: 1100px; margin: 0 auto; padding: 32px 16px 48px; }
+  .sec { margin: 0 0 6px; font-size: 22px; letter-spacing: 4px; text-transform: uppercase; scroll-margin-top: 16px; }
+  .sec::after { content: ""; display: block; width: 64px; height: 3px; margin-top: 8px; background: var(--acc); border-radius: 2px; }
+  .sec-intro { margin: 10px 0 22px; color: var(--muted); font-size: 15px; max-width: 760px; }
+  section + section { margin-top: 56px; }
+
+  /* Programs */
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
   a.app { display: flex; flex-direction: column; gap: 10px; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
   a.app:hover { border-color: var(--acc); transform: translateY(-2px); }
   a.app:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
   .app img { width: 72px; height: 72px; }
-  .app h2 { margin: 4px 0 0; font-size: 20px; letter-spacing: 2px; }
+  .app h3 { margin: 4px 0 0; font-size: 20px; letter-spacing: 2px; }
   .app p { margin: 0; color: var(--muted); font-size: 15px; }
   .app .go { margin-top: auto; padding-top: 6px; color: var(--acc); font-weight: 700; font-size: 14px; }
+
+  /* Retro Arcade */
+  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 24px; }
+  article.game { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--line); }
+  .shots img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: #000; }
+  .shots.single { grid-template-columns: 1fr; }
+  .shots.icon { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 30px; background: var(--surface2); }
+  .shots.icon img { width: 112px; height: 112px; aspect-ratio: auto; object-fit: contain; background: none; }
+  .shots.icon span { color: var(--muted); font-size: 13px; max-width: 220px; line-height: 1.45; }
+  .gbody { display: flex; flex-direction: column; gap: 10px; padding: 20px 22px 22px; flex: 1; }
+  .game h3 { margin: 0; font-size: 21px; letter-spacing: 2px; text-transform: uppercase; }
+  .game .tag { margin: -4px 0 0; color: var(--acc); font-size: 14px; font-weight: 700; }
+  .game p { margin: 0; color: var(--muted); font-size: 15px; }
+  .facts { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .facts li { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface2); font-size: 12px; color: var(--muted); }
+  .cta { margin-top: auto; padding-top: 8px; }
+  a.play { display: inline-block; padding: 9px 22px; border-radius: 999px; background: linear-gradient(#f7b65e, #d8871f); color: var(--acc-on); font-weight: 800; font-size: 14px; letter-spacing: 1px; text-decoration: none; box-shadow: 0 3px 0 #8a5410; }
+  a.play:hover { filter: brightness(1.07); }
+  a.play:active { transform: translateY(2px); box-shadow: 0 1px 0 #8a5410; }
+  a.play:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
+  .wip { display: inline-block; padding: 8px 18px; border: 1px dashed var(--acc); border-radius: 999px; color: var(--acc); font-weight: 700; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+  @media (max-width: 520px) { .games { grid-template-columns: 1fr; } .shots { grid-template-columns: 1fr; } }
+
   .note { margin: 28px 0 0; color: var(--muted); font-size: 13px; }
   .note a { color: var(--acc); }
   .dl-h { margin: 44px 0 6px; font-size: 18px; letter-spacing: 3px; text-transform: uppercase; }
@@ -43,7 +77,7 @@
   a.dl-item:hover { border-color: var(--acc); }
   a.dl-item:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
   .dl-item span { color: var(--muted); font-size: 13px; }
-  @media (max-width: 600px) { .sep { display: none; } .logo { height: 42px; } h1 { font-size: 19px; letter-spacing: 3px; } }
+  @media (max-width: 600px) { .sep { display: none; } .logo { height: 42px; } h1 { font-size: 19px; letter-spacing: 3px; } nav.tabs { margin-left: 0; width: 100%; } }
 </style>
 </head>
 <body>
@@ -53,74 +87,184 @@
     <div class="sep" aria-hidden="true"></div>
     <div>
       <h1>APLIKACIJE</h1>
-      <p class="slogan">Male web aplikacije UnderGRAND radija.</p>
+      <p class="slogan">Male web aplikacije i retro igre UnderGRAND radija.</p>
     </div>
+    <nav class="tabs" aria-label="Odeljci">
+      <a href="#retro-arcade">Retro Arcade</a>
+      <a href="#programs">Programs</a>
+      <a href="#preuzimanja">Preuzimanja</a>
+    </nav>
   </div>
 </header>
 <main>
-  <div class="grid">
-    <a class="app" href="sport/">
-      <img src="sport/assets/app.ico" alt="">
-      <h2>SPORT</h2>
-      <p>Raspored, rezultati i tabele na jednom mestu: F1 (i uživo), NFL, NBA, Evroliga, Premijer liga i Liga šampiona, sa detaljima utakmica.</p>
-      <span class="go">Otvori →</span>
-    </a>
-    <a class="app" href="igre/">
-      <img src="igre/assets/app.ico" alt="">
-      <h2>DRUŠTVENE IGRE</h2>
-      <p>Pravila igara iz kolekcije: brzi podsetnik na jednoj A4 strani, puna pravila sa šemama i ključne reči. Može i štampa u PDF.</p>
-      <span class="go">Otvori →</span>
-    </a>
-    <a class="app" href="riftbound/">
-      <img src="riftbound/assets/app.ico" alt="">
-      <h2>RIFTBOUND COLLECTION</h2>
-      <p>Kolekcija Riftbound karata sa slikama: dodavanje iz boostera, vrednost po TCGplayer cenama, kompletiranje setova i predlog špila. Kolekcija se čuva u tvom pregledaču.</p>
-      <span class="go">Otvori →</span>
-    </a>
-    <a class="app" href="punkman/">
-      <img src="punkman/assets/app.ico" alt="">
-      <h2>PUNKMAN</h2>
-      <p>Igra: panker sa krestom jede zihernadle, bedževe i kasete i beži od murije, menadžera, rijaliti zvezde i komunalnog inspektora. Tri table, pank muzika, rekordi se čuvaju u tvom pregledaču.</p>
-      <span class="go">Igraj →</span>
-    </a>
-    <a class="app" href="primat/">
-      <img src="primat/assets/app.ico" alt="">
-      <h2>NENADLEŽNI PRIMAT</h2>
-      <p>Satirična arkadna igra: povratak institucijama. Blokader se penje do Institucijane, a Kralj ćacija sa vrha baca burad. Četiri nivoa, muzika, rekordi se čuvaju u tvom pregledaču.</p>
-      <span class="go">Igraj →</span>
-    </a>
-    <a class="app" href="kolega/">
-      <img src="kolega/assets/app.ico" alt="">
-      <h2>E NE'Š KOLEGA!!!</h2>
-      <p>Satirična pucačina: odašiljač UnderGRAND-a brani etar od Ćaci TV-a, batinaša, botova, inspektora i ometača. Tri nivoa sa bosovima, muzika, rekordi se čuvaju u tvom pregledaču.</p>
-      <span class="go">Igraj →</span>
-    </a>
-    <a class="app" href="potera/">
-      <img src="potera/assets/app.ico" alt="">
-      <h2>POTERA DO HORGOŠA</h2>
-      <p>Retro igra potere u Amiga stilu: policijski auto NS-007 juri džipove izmišljenih funkcionera autoputem Novi Sad - Horgoš. Četiri deonice, tri težine, muzika, rekordi se čuvaju u tvom pregledaču. Igra se tastaturom ili gamepad-om.</p>
-      <span class="go">Igraj →</span>
-    </a>
-  </div>
-  <p class="note">Aplikacije rade u pregledaču, bez instalacije. Podaci za sport stižu sa javnih sportskih servisa.</p>
 
-  <h2 class="dl-h">Preuzmi za Windows</h2>
-  <p class="dl-intro">Cele aplikacije za tvoj računar: raspakuj zip i pokreni <b>Pokreni.bat</b> (Sport: <b>index.html</b>). Ništa ne treba instalirati - Python je u paketu, uputstvo takođe.</p>
-  <div class="dl">
-    <a class="dl-item" href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases/latest/download/UnderGRAND-muzicka-izdanja.zip">
-      <b>UnderGRAND muzička izdanja</b><span>Katalog albuma sa Discogs-a, priprema radio emisije, Godište, nova izdanja i kompilacije. Treba tvoj (besplatan) Discogs token. · 17 MB</span>
-    </a>
-    <a class="dl-item" href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases/latest/download/UnderGRAND-radijske-kompilacije.zip">
-      <b>UnderGRAND radijske kompilacije</b><span>Katalog kompilacija sa tvog diska: žanrovi, preslušavanje, plejlista za emisiju, provera naziva i tagova. · 12 MB</span>
-    </a>
-    <a class="dl-item" href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases/latest/download/UnderGRAND-Riftbound-collection.zip">
-      <b>UnderGRAND Riftbound collection</b><span>Kolekcija se čuva u folder pored aplikacije, cene su uvek sveže. · 12 MB</span>
-    </a>
-    <a class="dl-item" href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases/latest/download/UnderGRAND-Sport.zip">
-      <b>UnderGRAND Sport</b><span>Isto kao na webu, da radi i sa tvog računara. · 0,4 MB</span>
-    </a>
-  </div>
-  <p class="note">Ako Windows prikaže „Windows je zaštitio vaš računar“: <b>Više informacija → Ipak pokreni</b>. Sve verzije: <a href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases">Preuzimanja na GitHub-u</a>.</p>
+  <section id="retro-arcade" aria-labelledby="retro-h">
+    <h2 class="sec" id="retro-h">Retro Arcade</h2>
+    <p class="sec-intro">Šest arkadnih igara koje se razvijaju: pank Pac-Man, dve satirične igre u duhu starih arkada, potera u Amiga stilu, klasična arkada i trka formula. Rade u pregledaču, bez instalacije; rekordi se čuvaju samo kod tebe, u tvom pregledaču.</p>
+
+    <div class="games">
+
+      <article class="game">
+        <div class="shots">
+          <img src="slike/punkman-1.jpg" alt="Punkman: naslovni ekran sa pravilima igre" loading="lazy">
+          <img src="slike/punkman-2.jpg" alt="Punkman: panker sa krestom u podrumu, jede zihernadle" loading="lazy">
+        </div>
+        <div class="gbody">
+          <h3>Punkman</h3>
+          <p class="tag">Tri akorda, tri table, nula kompromisa.</p>
+          <p>Igra u stilu Pac-Mana sa pankerskom temom. Panker sa krestom jede zihernadle, bedževe i kasete i beži od murije, menadžera diskografske kuće, rijaliti zvezde i komunalnog inspektora. Pojačalo „odvrnuto na 11“ okreće stvar: tada oni beže od tebe.</p>
+          <ul class="facts">
+            <li>3 table: Podrum, Klub, Grad</li>
+            <li>pank muzika za svaku tablu</li>
+            <li>10 najboljih rezultata</li>
+            <li>srpski i engleski</li>
+          </ul>
+          <div class="cta"><a class="play" href="punkman/">Igraj →</a></div>
+        </div>
+      </article>
+
+      <article class="game">
+        <div class="shots">
+          <img src="slike/primat-1.jpg" alt="Nenadležni primat: naslovni ekran" loading="lazy">
+          <img src="slike/primat-2.jpg" alt="Nenadležni primat: penjanje uz skele dok bure pada" loading="lazy">
+        </div>
+        <div class="gbody">
+          <h3>Nenadležni primat</h3>
+          <p class="tag">Povratak institucijama. Jedan student. Jedan kralj. Bezbroj buradi.</p>
+          <p>Satirična arkadna igra u kojoj se penješ do vrha. Blokader sa pištaljkom (umesto čekića) juri do Institucijane, a Kralj ćacija sa vrha baca burad. Usput te čekaju botovi i tabloidi, a svaki nivo je brži od prethodnog.</p>
+          <ul class="facts">
+            <li>4 nivoa: Fakultet, Fabrika saopštenja, Lift za podobne, Kraljeva tribina</li>
+            <li>muzika i zvuk</li>
+            <li>10 najboljih rezultata</li>
+          </ul>
+          <div class="cta"><a class="play" href="primat/">Igraj →</a></div>
+        </div>
+      </article>
+
+      <article class="game">
+        <div class="shots">
+          <img src="slike/kolega-1.jpg" alt="E ne'š kolega: učitavanje sa kasete na starom kućnom računaru" loading="lazy">
+          <img src="slike/kolega-2.jpg" alt="E ne'š kolega: talasi neprijatelja nad zaklonima od kaseta i ploča" loading="lazy">
+        </div>
+        <div class="gbody">
+          <h3>E ne'š kolega!!!</h3>
+          <p class="tag">Brani etar. Signal se ne gasi.</p>
+          <p>Satirična pucačina u Space Invaders žanru. Odašiljač UnderGRAND-a brani etar od Ćaci TV-a, batinaša, botova, inspektora i ometača signala. Igra počinje kao učitavanje sa kasete na starom kućnom računaru, a svaki nivo se završava bosom.</p>
+          <ul class="facts">
+            <li>3 nivoa po 3 talasa + bos</li>
+            <li>zakloni od kaseta i ploča</li>
+            <li>muzika sa listom pesama</li>
+            <li>10 najboljih rezultata</li>
+          </ul>
+          <div class="cta"><a class="play" href="kolega/">Igraj →</a></div>
+        </div>
+      </article>
+
+      <article class="game">
+        <div class="shots">
+          <img src="slike/potera-1.jpg" alt="Potera do Horgoša: policijski auto na autoputu uz zalazak sunca" loading="lazy">
+          <img src="slike/potera-2.jpg" alt="Potera do Horgoša: preticanje kamiona na autoputu" loading="lazy">
+        </div>
+        <div class="gbody">
+          <h3>Potera do Horgoša</h3>
+          <p class="tag">Jedinica 7, krenite!</p>
+          <p>Retro igra potere u Amiga stilu, u žanru Chase H.Q. i Out Run. Policijski auto NS-007 juri džipove izmišljenih funkcionera autoputem Novi Sad - Horgoš, a dispečerka Dragana javlja šta se dešava. Sve u igri je izmišljeno.</p>
+          <ul class="facts">
+            <li>4 deonice</li>
+            <li>3 težine, posebni rekordi</li>
+            <li>tastatura ili gamepad</li>
+            <li>sintetizovan zvuk i muzika</li>
+          </ul>
+          <div class="cta"><a class="play" href="potera/">Igraj →</a></div>
+        </div>
+      </article>
+
+      <article class="game">
+        <div class="shots icon">
+          <img src="slike/donkeykong-ikona.png" alt="Ikonica igre Donkey Kong" loading="lazy">
+          <span>Igra je u razvoju i još nije javno dostupna.</span>
+        </div>
+        <div class="gbody">
+          <h3>Donkey Kong</h3>
+          <p class="tag">Skoči, popni se, spasi Pauline.</p>
+          <p>Igra u pregledaču po uzoru na staru arkadu: Pauline treba spasiti, a gorila na vrhu baca burad. Smenjuju se sva četiri arkadna nivoa, svaki sve brži: burad, pokretne trake sa kolačima, liftovi i opruge, pa zakovice na vrhu.</p>
+          <ul class="facts">
+            <li>4 nivoa: 25 m, 50 m, 75 m, 100 m</li>
+            <li>čekići, vatrice, bonus</li>
+            <li>muzika po nivou</li>
+            <li>10 najboljih rezultata</li>
+          </ul>
+          <div class="cta"><span class="wip">U razvoju · još nije javno</span></div>
+        </div>
+      </article>
+
+      <article class="game">
+        <div class="shots">
+          <img src="slike/formula-1.jpg" alt="Formula 021: naslovni ekran sa bolidom i zalaskom sunca" loading="lazy">
+          <img src="slike/formula-2.jpg" alt="Formula 021: trka, pogled iza bolida u krivini" loading="lazy">
+        </div>
+        <div class="gbody">
+          <h3>Formula 021</h3>
+          <p class="tag">Velike nagrade, radno ime.</p>
+          <p>Retro trka formula sa pogledom iza bolida i pikselskim menijima. Biraš izmišljenu ekipu, stazu sa novosadskim i vojvođanskim imenom i voziš protiv još 11 bolida: sa gumama koje se troše, štetom od sudara, zavetrinom i rivalima koji greše kao ljudi. Ima i vožnja „Sam na stazi“.</p>
+          <ul class="facts">
+            <li>6 staza</li>
+            <li>3 težine</li>
+            <li>karijera i slobodna vožnja</li>
+            <li>sav zvuk sintetizovan</li>
+          </ul>
+          <div class="cta"><span class="wip">U razvoju · još nije javno</span></div>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <section id="programs" aria-labelledby="programs-h">
+    <h2 class="sec" id="programs-h">Programs</h2>
+    <p class="sec-intro">Male korisne aplikacije: sport, kolekcija karata i pravila društvenih igara. Rade u pregledaču, a ispod su i verzije za preuzimanje.</p>
+
+    <div class="grid">
+      <a class="app" href="sport/">
+        <img src="sport/assets/app.ico" alt="">
+        <h3>SPORT</h3>
+        <p>Raspored, rezultati i tabele na jednom mestu: F1 (i uživo), NFL, NBA, Evroliga, Premijer liga i Liga šampiona, sa detaljima utakmica.</p>
+        <span class="go">Otvori →</span>
+      </a>
+      <a class="app" href="riftbound/">
+        <img src="riftbound/assets/app.ico" alt="">
+        <h3>RIFTBOUND COLLECTION</h3>
+        <p>Kolekcija Riftbound karata sa slikama: dodavanje iz boostera, vrednost po TCGplayer cenama, kompletiranje setova i predlog špila. Kolekcija se čuva u tvom pregledaču.</p>
+        <span class="go">Otvori →</span>
+      </a>
+      <a class="app" href="igre/">
+        <img src="igre/assets/app.ico" alt="">
+        <h3>DRUŠTVENE IGRE</h3>
+        <p>Pravila igara iz kolekcije: brzi podsetnik na jednoj A4 strani, puna pravila sa šemama i ključne reči. Može i štampa u PDF.</p>
+        <span class="go">Otvori →</span>
+      </a>
+    </div>
+    <p class="note">Aplikacije rade u pregledaču, bez instalacije. Podaci za sport stižu sa javnih sportskih servisa.</p>
+
+    <h3 class="dl-h" id="preuzimanja">Preuzmi za Windows</h3>
+    <p class="dl-intro">Cele aplikacije za tvoj računar: raspakuj zip i pokreni <b>Pokreni.bat</b> (Sport: <b>index.html</b>). Ništa ne treba instalirati - Python je u paketu, uputstvo takođe.</p>
+    <div class="dl">
+      <a class="dl-item" href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases/latest/download/UnderGRAND-muzicka-izdanja.zip">
+        <b>UnderGRAND muzička izdanja</b><span>Katalog albuma sa Discogs-a, priprema radio emisije, Godište, nova izdanja i kompilacije. Treba tvoj (besplatan) Discogs token. · 17 MB</span>
+      </a>
+      <a class="dl-item" href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases/latest/download/UnderGRAND-radijske-kompilacije.zip">
+        <b>UnderGRAND radijske kompilacije</b><span>Katalog kompilacija sa tvog diska: žanrovi, preslušavanje, plejlista za emisiju, provera naziva i tagova. · 12 MB</span>
+      </a>
+      <a class="dl-item" href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases/latest/download/UnderGRAND-Riftbound-collection.zip">
+        <b>UnderGRAND Riftbound collection</b><span>Kolekcija se čuva u folder pored aplikacije, cene su uvek sveže. · 12 MB</span>
+      </a>
+      <a class="dl-item" href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases/latest/download/UnderGRAND-Sport.zip">
+        <b>UnderGRAND Sport</b><span>Isto kao na webu, da radi i sa tvog računara. · 0,4 MB</span>
+      </a>
+    </div>
+    <p class="note">Ako Windows prikaže „Windows je zaštitio vaš računar“: <b>Više informacija → Ipak pokreni</b>. Sve verzije: <a href="https://github.com/gomez021ns-jpg/undergrand-aplikacije/releases">Preuzimanja na GitHub-u</a>.</p>
+  </section>
+
 </main>
 </body>
 </html>
