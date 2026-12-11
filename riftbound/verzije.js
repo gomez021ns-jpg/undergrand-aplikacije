@@ -5,6 +5,14 @@
 // Nov unos ide NA VRH liste: datum, `nove` (šta je novo) i `dorade` (dorade i ispravke); oznaka vrste se računa sama.
 (() => {
   const VERZIJE = [
+    { datum: "2026-12-11",
+      nove: [
+        "Albumi: novi izbor „Do 3 primerka svake karte“ (sada podrazumevan) - u albume ide onoliko primeraka koliko imaš, najviše 3, svaki u svom džepu; vidi se i koliko primeraka ostaje van albuma.",
+        "Predlog špila može da se odštampa: dugme „Štampaj špil sa mestima u albumima“ (ili svi špilovi odjednom) daje spisak sa albumom, stranom i mestom svake karte, redom kako su u albumima, sa kvadratićem za štikliranje.",
+      ],
+      dorade: [
+        "„Gde je karta?“ u Albumima za kartu sa više primeraka pokazuje sva njena mesta u jednom redu.",
+      ] },
     { datum: "2026-12-05",
       nove: [
         "U kartici „Albumi“ biraš koliko albuma imaš (od 1 do 6, svaki sa 396 mesta); sada su podrazumevano tri.",

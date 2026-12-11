@@ -470,7 +470,31 @@ button, input, select { font: inherit; color: inherit; }
 .alb-lp li.prazno { color: var(--muted); font-style: italic; }
 .alb-lp code { font: 600 11.5px var(--mono); color: var(--muted); }
 @media (max-width: 760px) { .alb-lp { grid-template-columns: 1fr; } .alb-lp ol { columns: 1; } }
+/* Štampa predloga špila sa mestima u albumima (od 0.38): printHTML ubaci #print-box i štampa samo njega */
+.deck-print { flex-wrap: wrap; }
+#print-box { display: none; }
+.pd { break-after: page; font: 10pt/1.35 system-ui, "Segoe UI", sans-serif; color: #000; }
+.pd:last-child { break-after: auto; }
+.pd h1 { font-size: 16pt; margin: 0 0 2px; }
+.pd h2 { font-size: 11pt; margin: 12px 0 4px; }
+.pd-sub { margin: 0 0 6px; color: #444; }
+.pd-notes { margin: 0 0 8px; padding-left: 18px; color: #444; font-size: 9pt; }
+.pd table { width: 100%; border-collapse: collapse; }
+.pd th, .pd td { border-bottom: 1px solid #bbb; padding: 3px 6px; text-align: left; vertical-align: top; }
+.pd th { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .05em; color: #555; }
+.pd tr { break-inside: avoid; }
+.pd-box { width: 14px; font-size: 12pt; line-height: 1; }
+.pd-q { width: 30px; font-weight: 700; text-align: center !important; }
+.pd-code { width: 72px; font-family: Consolas, monospace; font-size: 9pt; }
+.pd-e { width: 28px; text-align: center !important; }
+.pd-what { color: #555; font-size: 8.5pt; }
+.pd-van { color: #a00; font-size: 9pt; }
+.pd-legenda { margin-top: 10px; font-size: 8pt; color: #555; }
+@page { margin: 12mm; }
 @media print {
+  body.print-box-on { background: #fff !important; color: #000 !important; }
+  body.print-box-on > *:not(#print-box) { display: none !important; }
+  body.print-box-on #print-box { display: block; }
   .ug-top, .topbar, .no-print, .fs-btn { display: none !important; }
   .albums .panel { border: 0; box-shadow: none; padding: 0; }
   .alb-print-h { display: block; }
