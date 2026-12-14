@@ -1,5 +1,5 @@
 // Riftbound kolekcija: baza karata (riftcodex.com), kolekcija korisnika i predlog špila.
-// PRECONS dolazi iz data/precons.js. Kartice: coll (Moja kolekcija), kolekcionar (vrednost i setovi), album (Albumi), add (Dodaj karte), deck (Predlog špila), backup (Rezervna kopija).
+// PRECONS dolazi iz data/precons.js, SPILOVI iz data/proizvodi.js. Kartice: coll (Moja kolekcija), kolekcionar (vrednost i setovi), album (Albumi), proizvodi (Proizvodi), add (Dodaj karte), deck (Predlog špila), backup (Rezervna kopija).
 (() => {
   const DOMAINS = ["Fury", "Calm", "Mind", "Body", "Chaos", "Order"];
   const DCOL = { Fury: "var(--fury)", Calm: "var(--calm)", Mind: "var(--mind)", Body: "var(--body)", Chaos: "var(--chaos)", Order: "var(--order)" };
@@ -1038,9 +1038,134 @@
     window.print();
   }
 
+  /* ============ proizvodi: šta je kupljeno i šta se još prodaje (od 14. 12. 2026) ============ */
+  // Gotovi špilovi (SPILOVI iz data/proizvodi.js) imaju stalan spisak karata, pa se iz kolekcije vidi koji
+  // verovatno imaš: od kolekcije se prvo oduzmu karte upisanih kupljenih špilova, pa se za ostale broji koliko
+  // njihovih karata (bez runa) preostaje. Boosteri, bundle-ovi i kitovi su nasumični - njih upisuje korisnik.
+  // Kupljeno: {ime proizvoda kao na TCGplayer-u: broj komada} → localStorage rb-kupljeno + save/riftbound-proizvodi.json.
+  const K_KUP = "rb-kupljeno";
+  // šta je korisnik kupio do 14. 12. 2026 (CLAUDE.md, potvrdio 18. 10.); samo za njegovu kolekciju, ne na webu i u paketu
+  const KUP_SEED = { "Origins - Proving Grounds Box Set": 1, "Vendetta - Showdown Decks: Zed vs Shen": 1, "Unleashed - Champion Deck (Vi)": 1, "Vendetta - Vault Bundle": 1, "Spiritforged - Booster Pack": 3 };
+  let KUP = store.get(K_KUP) || null;
+  const SPIL_PRAG = 0.9; // „verovatno imaš“: bar 90 % karata špila (bez runa) je u kolekciji
+  state.prodF = "sve";
+  const prodDeckCards = (d) => d.karte.split(/\s+/).map((x) => { const [q, code] = x.split("x"); return { q: +q, code, c: BY.get(code.toLowerCase()) || null }; });
+  // da li proizvod ide u spisak: bez kutija od više displeja (Case), displeja gotovih špilova (6 istih špilova) i pojedinačnih karata
+  const prodShown = (n) => !/\bCase$/.test(n) && !/(Champion Deck|Showdown Decks).*Display$/.test(n) && /(Deck|Booster|Bundle|Box|Kit|Pack|Collection|Runes)/.test(n);
+  function prodCatalog() {
+    const tcg = new Map(((PRICES && PRICES.proizvodi) || []).map((p) => [p.n, p]));
+    const out = [], seen = new Set();
+    for (const s of SPILOVI) { const t = tcg.get(s.ime); out.push({ n: s.ime, s: s.set, sl: t?.sl, d: t?.d, id: t?.id, img: t?.img, fix: s }); seen.add(s.ime); }
+    for (const p of tcg.values()) if (!seen.has(p.n) && prodShown(p.n)) { out.push({ n: p.n, s: p.s, sl: p.sl, d: p.d, id: p.id, img: p.img }); seen.add(p.n); }
+    for (const n of Object.keys(KUP || {})) if (!seen.has(n)) out.push({ n, s: "", sl: "Ostalo", d: "" }); // upisano, a TCGplayer ga (više) nema
+    return out;
+  }
+  // status gotovih špilova: { st: "kupljeno" | "verovatno" | "delom" | "nemas", have, need, lacks }
+  function prodStatus(cat) {
+    const pool = { ...COLL }, out = new Map();
+    const take = (cards, n) => { for (let i = 0; i < n; i++) for (const x of cards) if (x.c) pool[x.c.code] = Math.max(0, (pool[x.c.code] || 0) - x.q); };
+    const fixed = cat.filter((p) => p.fix).map((p) => ({ p, cards: p.fix.spilovi.flatMap(prodDeckCards) }));
+    for (const f of fixed) if (KUP[f.p.n] > 0) { take(f.cards, KUP[f.p.n]); out.set(f.p.n, { st: "kupljeno" }); }
+    const cov = (cards) => {
+      let have = 0, need = 0; const lacks = [];
+      for (const x of cards) {
+        if (x.c && isRune(x.c)) continue;
+        need += x.q; const h = x.c ? Math.min(pool[x.c.code] || 0, x.q) : 0; have += h;
+        if (h < x.q) lacks.push({ ...x, n: x.q - h });
+      }
+      return { have, need, lacks };
+    };
+    // najpotpuniji prvi: karte jednog prepoznatog špila ne mogu da „pokriju“ i drugi
+    const rest = fixed.filter((f) => !out.has(f.p.n)).map((f) => ({ ...f, k: cov(f.cards) })).sort((a, b) => b.k.have / b.k.need - a.k.have / a.k.need);
+    for (const f of rest) {
+      const k = cov(f.cards), r = k.need ? k.have / k.need : 0;
+      const st = r >= SPIL_PRAG ? "verovatno" : r >= 0.5 ? "delom" : "nemas";
+      if (st === "verovatno") take(f.cards, 1);
+      out.set(f.p.n, { st, ...k });
+    }
+    return out;
+  }
+  function prodLoad(srv) { // srv = {kupljeno} sa servera ili null
+    if (srv && srv.kupljeno && typeof srv.kupljeno === "object") KUP = srv.kupljeno;
+    if (!KUP || typeof KUP !== "object") { KUP = NOSEED ? {} : { ...KUP_SEED }; prodSave(); }
+    else if (SERVER && !srv?.kupljeno) prodSave(); // prvi put sa serverom: upiši u folder save
+  }
+  let kupTimer = 0;
+  function prodSave() {
+    store.set(K_KUP, KUP);
+    if (!SERVER) return;
+    clearTimeout(kupTimer);
+    kupTimer = setTimeout(() => fetch("/api/proizvodi", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(KUP) })
+      .then((r) => { if (!r.ok) throw new Error(); }).catch(() => setSaveMsg("Spisak kupljenih proizvoda nije sačuvan u folder save (server ne odgovara). Za sada je sačuvan u pregledaču.", true)), 300);
+  }
+  const prodPrice = (p) => (p.id && PRICES ? priceOf(p.id) : null);
+  const pl = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+  const iList = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " i " + a[a.length - 1] : a.join(""));
+  // gotov špil čiji spisak još nije objavljen (Legacy pre izlaska)
+  const prodIsDeck = (p) => !!p.fix || /Champion Deck|Showdown Decks|Proving Grounds Box Set/.test(p.n);
+  const datumSr = (d) => (d ? d.split("-").reverse().map((x) => String(+x)).join(". ") + "." : "");
+  function prodRowHTML(p, S) {
+    const n = KUP[p.n] || 0, s = S.get(p.n), v = prodPrice(p);
+    const soon = p.d && p.d > new Date().toISOString().slice(0, 10);
+    const badge = n ? `<span class="pr-st kup">Kupljeno${n > 1 ? ` ×${n}` : ""}</span>`
+      : !s ? "" : s.st === "verovatno" ? `<span class="pr-st ver">Verovatno imaš</span>`
+      : `<span class="pr-st ${s.st}">${s.have} od ${s.need} ${kartaWord(s.need)}</span>`;
+    const decks = p.fix ? p.fix.spilovi : [];
+    return `<div class="pr-row ${n ? "is-kup" : s?.st === "verovatno" ? "is-ver" : ""}">
+      <span class="pr-img">${p.img ? `<img loading="lazy" src="${esc(p.img)}" alt="" onerror="this.remove()">` : ""}</span>
+      <div class="pr-main">
+        <div class="pr-n"><b>${esc(p.n)}</b>${badge}${soon ? `<span class="pr-st soon">izlazi ${esc(datumSr(p.d))}</span>` : ""}</div>
+        <div class="hint">${p.fix ? (decks.length > 1 ? `Gotovi špilovi: ${esc(iList(decks.map((d) => d.ime)))}` : "Gotov špil") + " - stalan spisak karata" : prodIsDeck(p) ? "Gotov špil - spisak karata još nije objavljen" : "Nasumičan sadržaj - upisuješ sam"}${v != null ? ` · <b>${usd(v)}</b>` : ""}${p.id ? ` · <a href="https://www.tcgplayer.com/product/${p.id}" target="_blank" rel="noopener">TCGplayer</a>` : ""}</div>
+        ${s && s.st !== "kupljeno" && !n ? `${s.st === "verovatno" ? `<p class="hint">U kolekciji imaš ${s.have} od ${s.need} ${kartaWord(s.need)} ${decks.length > 1 ? "ovih špilova" : "ovog špila"} (bez runa), a nije upisan kao kupljen.</p>` : ""}
+          ${s.lacks.length ? `<details class="pr-lacks"><summary>${s.st === "verovatno" ? "Koje karte ne nalazim" : decks.length > 1 ? "Šta ti fali iz ovih špilova" : "Šta ti fali iz ovog špila"} (${s.lacks.reduce((a, x) => a + x.n, 0)})</summary>
+            <ul>${s.lacks.map((x) => `<li>${x.c ? `<button type="button" class="linkish" data-open="${esc(x.c.code)}">${esc(x.c.name)}</button>` : esc(x.code)} <code>${esc(x.code)}</code>${x.n > 1 ? ` ×${x.n}` : ""}</li>`).join("")}</ul></details>` : ""}` : ""}
+      </div>
+      <div class="pr-ctl">
+        ${!n && s?.st === "verovatno" ? `<button class="btn primary" type="button" data-kup="${esc(p.n)}" data-kd="1">Da, kupio sam</button>` : ""}
+        <div class="ctl"><button class="btn" type="button" data-kup="${esc(p.n)}" data-kd="-1" aria-label="Manje" ${n ? "" : "disabled"}>−</button><span class="n">${n}</span><button class="btn" type="button" data-kup="${esc(p.n)}" data-kd="1" aria-label="Kupio sam još jedan">+</button></div>
+      </div></div>`;
+  }
+  function renderProducts() {
+    if ((SERVER || WEB) && !PRICES && !pricesErr) loadPrices().then(() => { if (state.tab === "proizvodi") renderProducts(); }, () => { if (state.tab === "proizvodi") renderProducts(); });
+    const cat = prodCatalog(), S = prodStatus(cat);
+    const isKup = (p) => KUP[p.n] > 0, isVer = (p) => S.get(p.n)?.st === "verovatno";
+    const want = (p) => state.prodF === "sve" || (state.prodF === "imam" ? isKup(p) || isVer(p) : !isKup(p) && !isVer(p) && !(p.d && p.d > new Date().toISOString().slice(0, 10)));
+    const fixed = cat.filter((p) => p.fix), other = cat.filter((p) => !p.fix);
+    const sum = (list) => list.reduce((a, p) => a + (prodPrice(p) || 0), 0);
+    const nKup = cat.filter(isKup).reduce((a, p) => a + KUP[p.n], 0);
+    const kupVal = cat.reduce((a, p) => a + (KUP[p.n] || 0) * (prodPrice(p) || 0), 0);
+    const ver = fixed.filter((p) => !isKup(p) && isVer(p));
+    const missFix = fixed.filter((p) => !isKup(p) && !isVer(p) && !(p.d && p.d > new Date().toISOString().slice(0, 10)));
+    const groups = new Map();
+    for (const p of other.filter(want).sort((a, b) => (a.d || "9").localeCompare(b.d || "9") || a.n.localeCompare(b.n))) {
+      const k = p.sl || p.s || "Ostalo"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p);
+    }
+    const setRank = (p) => { const i = MAIN_SETS.indexOf(p.s); return i < 0 ? 99 : i; };
+    const fixShown = fixed.filter(want).sort((a, b) => setRank(a) - setRank(b) || a.n.localeCompare(b.n));
+    $("#app").innerHTML = `<div class="prods">
+      <section class="panel">
+        <div><h2>Proizvodi</h2><p class="hint">Šta si kupio i šta se još prodaje. Gotovi špilovi imaju uvek iste karte, pa se iz kolekcije vidi koje verovatno imaš; boosteri, bundle-ovi i kitovi su nasumični, pa njih upisuješ sam (+). Cene su sa TCGplayer-a, u dolarima.</p></div>
+        <div class="collection-counts cv-counts">
+          <div><strong>${nKup}</strong><span>${pl(nKup, "kupljen proizvod", "kupljena proizvoda", "kupljenih proizvoda")}${kupVal ? ` (danas oko ${usd(kupVal)})` : ""}</span></div>
+          <div><strong>${ver.length}</strong><span>${pl(ver.length, "gotov špil verovatno imaš, a nije upisan", "gotova špila verovatno imaš, a nisu upisana", "gotovih špilova verovatno imaš, a nisu upisani")}</span></div>
+          <div><strong>${missFix.length}</strong><span>${pl(missFix.length, "gotov špil ti fali", "gotova špila ti fale", "gotovih špilova ti fali")}${PRICES && missFix.length ? ` (oko ${usd(sum(missFix))})` : ""}</span></div>
+        </div>
+        <div class="chips">${[["sve", "Sve"], ["fali", "Šta mi fali"], ["imam", "Šta imam"]].map(([k, l]) => `<button class="chip" type="button" data-prod-f="${k}" aria-pressed="${state.prodF === k}">${l}</button>`).join("")}</div>
+      </section>
+      <section class="panel"><h2>Gotovi špilovi</h2>
+        ${fixShown.map((p) => prodRowHTML(p, S)).join("") || '<p class="hint">Ništa za ovaj izbor.</p>'}
+        <p class="hint">Spiskovi karata: riftmana.com (Champion i Showdown špilovi) i kutija Proving Grounds. Legacy Champion špilovi (izlaze 29. 1. 2027) dobiće spisak kad bude objavljen.</p>
+      </section>
+      <section class="panel"><h2>Ostalo u prodaji (nasumičan sadržaj)</h2>
+        ${(SERVER || WEB) && !PRICES ? `<p class="hint">${pricesErr ? "Spisak proizvoda trenutno nije dostupan (nema veze sa TCGplayer-om)." : "Učitavam spisak proizvoda sa TCGplayer-a…"}</p>`
+          : !SERVER && !WEB ? `<p class="hint">Spisak proizvoda i cene stižu preko servera aplikacije. Otvori aplikaciju prečicom na desktopu.</p>`
+          : [...groups].map(([g, list]) => `<div class="pr-group"><span class="label">${esc(g)}${list[0].d ? ` · ${esc(datumSr(list[0].d))}` : ""}</span>${list.map((p) => prodRowHTML(p, S)).join("")}</div>`).join("") || '<p class="hint">Ništa za ovaj izbor.</p>'}
+      </section></div>`;
+  }
+
   function render() {
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
-    if (state.tab === "coll") renderColl(); else if (state.tab === "kolekcionar") renderCollector(); else if (state.tab === "album") renderAlbums(); else if (state.tab === "add") renderAddPage(); else if (state.tab === "deck") renderDeck(); else renderBackup();
+    if (state.tab === "coll") renderColl(); else if (state.tab === "kolekcionar") renderCollector(); else if (state.tab === "album") renderAlbums(); else if (state.tab === "add") renderAddPage(); else if (state.tab === "deck") renderDeck(); else if (state.tab === "proizvodi") renderProducts(); else renderBackup();
     renderStats();
   }
 
@@ -1202,6 +1327,8 @@
   document.addEventListener("click", async (e) => {
     const t = e.target.closest("button,[data-open],[data-tab]"); if (!t) return;
     if (t.dataset.tab) { e.preventDefault(); state.tab = t.dataset.tab; store.set(K_TAB, state.tab); if (DB.length) render(); return; }
+    if (t.dataset.kup) { const n = t.dataset.kup; KUP[n] = Math.max(0, Math.min(999, (KUP[n] || 0) + +t.dataset.kd)); if (!KUP[n]) delete KUP[n]; prodSave(); renderProducts(); return; }
+    if (t.dataset.prodF) { state.prodF = t.dataset.prodF; renderProducts(); return; }
     if (t.dataset.cset) { state.cset = t.dataset.cset; state.crar = ""; state.climit = 60; renderCollector(); return; }
     if (t.id === "c-more") { state.climit += 60; renderCollector(); return; }
     // Albumi
@@ -1356,6 +1483,8 @@
     const localNewer = saved && (store.get(K_COLL_T) || 0) > (srv?.t || 0) + 2000;
     if (srv && srv.kolekcija && typeof srv.kolekcija === "object" && !localNewer) saved = srv.kolekcija;
     if (saved && typeof saved === "object") COLL = saved;
+    // kupljeni proizvodi: fajl u folderu save ima prednost
+    prodLoad(SERVER ? await fetch("/api/proizvodi", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null);
     if (SERVER || WEB) loadPrices().then(() => { // dopunske karte stižu sa cenama
       if (!RC.length || !(PRICES.karte || []).length || EXTRA_N) return;
       indexAll();
