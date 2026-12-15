@@ -6,6 +6,11 @@
 (() => {
   const VERZIJE = [
     { datum: "2026-12-15",
+      nove: [
+        "Predlog špila: za svaki gotov špil koji si kupio sada postoje „Predložene izmene“ - koju kartu da izbaciš i koju od svojih da ubaciš, zašto, i gde je ta karta u albumima. Program iz teksta karata čita na čemu špil počiva (odbacivanje karata, Hidden, Buff, Mech…) i traži karte koje se uz to slažu.",
+      ],
+      dorade: [] },
+    { datum: "2026-12-15",
       nove: [],
       dorade: [
         "Bojna polja iz Radiance seta (i tokeni bojnih polja) više nisu naopako okrenuta ni isečena: u albumu stoje uspravno kao ostala, a u kolekciji i u prozoru karte položeno. Slike su im i oštrije.",

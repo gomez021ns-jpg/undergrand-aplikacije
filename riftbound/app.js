@@ -407,12 +407,15 @@
     if (!state.legend || !ranked.find((r) => r.l.code === state.legend)) state.legend = ranked[0].l.code;
     const d = ranked.find((r) => r.l.code === state.legend).d;
     const maxB = Math.max(...d.bucket, 1);
+    const all = boughtDecks(), changes = new Map(); // kod Legenda → predložene izmene njegovog kupljenog špila
+    for (const b of all) { const r = deckChanges(b, all); if (r) changes.set(r.leg.code, r); }
+    const izm = changes.get(state.legend), izmN = (code) => changes.get(code).out.reduce((s, x) => s + x.n, 0);
     const groups = CURVE.map((b, i) => ({ b, items: d.main.filter((x) => bucketOf(x.c.e) === i).sort((a, z) => (a.c.e ?? 0) - (z.c.e ?? 0) || a.c.name.localeCompare(z.c.name)) })).filter((g) => g.items.length);
     $("#app").innerHTML = `<div class="deckwrap">
       <div class="legends"><h2>Tvoje legende</h2><p class="hint">Poređane po tome koliko dobar špil možeš da složiš od karata koje imaš.</p>
         ${ranked.map((r, i) => `<button class="leg ${r.d.total < 40 ? "dis" : ""} ${r.l.code === state.legend ? "active" : ""}" data-leg="${r.l.code}">
           <img src="${esc(r.l.img)}" alt="" loading="lazy">
-          <div><div class="t">${esc(r.l.name)}</div><div class="d">${domDots(r.l.dom)} ${r.l.dom.join(" · ")}</div></div>
+          <div><div class="t">${esc(r.l.name)}</div><div class="d">${domDots(r.l.dom)} ${r.l.dom.join(" · ")}</div>${changes.has(r.l.code) ? `<div class="kup">Kupljen${izmN(r.l.code) ? ` · ${izmN(r.l.code)} ${kartaWord(izmN(r.l.code))} za zamenu` : ""}</div>` : ""}</div>
           <div class="sc">${i === 0 ? "★ " : ""}${r.d.total}/40</div></button>`).join("")}
       </div>
       <div class="panel">
@@ -435,6 +438,7 @@
             <div class="row deck-print"><button class="btn" type="button" id="deck-print" title="Spisak karata ovog špila sa stranom i mestom svake karte u albumima">Štampaj špil sa mestima u albumima</button>${ranked.length > 1 ? `<button class="btn" type="button" id="deck-print-all" title="Svaki špil na svojoj strani papira">Štampaj sve špilove (${ranked.length})</button>` : ""}</div>
           </div>
         </div>
+        ${izm ? changesHTML(izm, albLocMap(albumLayout())) : ""}
         ${!d.chosen && d.champs.length ? `<section class="missing-panel"><h3>Nedostaje Chosen Champion</h3><p class="hint">Izaberi kartu da je pronađeš u bazi i dodaš u kolekciju. Karta se ne dodaje automatski.</p><div class="fan">${d.champs.map((c) => `<div class="suggest-card">${tileHTML(c, { tag: "nedostaje" })}<button class="btn" type="button" data-find-card="${esc(c.name)}">Pronađi za dodavanje</button></div>`).join("")}</div></section>` : ""}
         ${groups.map((g) => `<div class="lane"><span class="label">Energija ${g.b.k} · ${g.items.reduce((a, x) => a + x.q, 0)} karata</span><div class="fan">${g.items.map((x) => tileHTML(x.c, { qty: x.q })).join("")}</div></div>`).join("")}
         <div class="lane"><span class="label">Rune (12)</span><div class="runes">${d.runes.map((r) => `<div class="rune"><i class="dot" style="background:${DCOL[r.d]}"></i>${r.d}<b>${r.n}</b><span class="hint">imaš ${r.own}</span></div>`).join("")}</div></div>
@@ -1198,6 +1202,152 @@
           : !SERVER && !WEB ? `<p class="hint">Spisak proizvoda i cene stižu preko servera aplikacije. Otvori aplikaciju prečicom na desktopu.</p>`
           : [...groups].map(([g, list]) => `<div class="pr-group"><span class="label">${esc(g)}${list[0].d ? ` · ${esc(datumSr(list[0].d))}` : ""}</span>${list.map((p) => prodRowHTML(p, S)).join("")}</div>`).join("") || '<p class="hint">Ništa za ovaj izbor.</p>'}
       </section></div>`;
+  }
+
+  /* ============ predložene izmene kupljenog špila (od 15. 12. 2026) ============ */
+  // Korisnik: „da li program … predlaže neke izmene na osnovu karata“. Za kupljen gotov špil (SPILOVI) traži parove
+  // „izbaci → ubaci“ od karata koje korisnik već ima. Iz teksta karata se čita na čemu špil počiva (TEME: ko nešto
+  // donosi - `d`, a ko od toga ima korist - `t`), pa karta vredi koliko ima parova u špilu; retkost je sporedna.
+  const bareText = (c) => { // tekst bez podsetnika u zagradama, malim slovima
+    let t = String(c.txt || "").replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/:rb_([a-z0-9_]+):/g, ":$1:"), p;
+    do { p = t; t = t.replace(/\([^()]*\)/g, " "); } while (t !== p);
+    return t.toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ").trim();
+  };
+  const hasTag = (c, t) => c.tags.some((x) => norm(x) === norm(t));
+  // k = naziv teme; dt / tt = kako se u razlogu kaže za kartu koja to donosi / koristi; mora = bez parova karta ne radi svoje
+  const TEME = [
+    { k: "odbacivanje karata", dt: "odbacuje karte", tt: "dobija nešto kad odbaciš kartu",
+      d: (t) => /\bdiscard (a|\d)/.test(t) && !/(opponent|player|they)[^.]*discard/.test(t), t: (t) => /(when|if) you('ve)? discard|discarded/.test(t) },
+    { k: "karte iz trash-a", dt: "puni trash", tt: "koristi karte iz trash-a",
+      d: (t) => /\[burn|into your trash/.test(t) && !/opponent[^.]*burn/.test(t), t: (t) => /\[flow\]|(from|in) your trash/.test(t.replace(/recycle (a|\d)[^.:]*from your trash|with (my|this) name in your trash/g, "")) },
+    { k: "sakrivene karte (Hidden)", dt: "ima Hidden", tt: "dobija nešto od sakrivenih karata",
+      d: (t) => /^\[hidden\]/.test(t), t: (t) => /play a card from face ?down|facedown card|a card with \[hidden\]|\bhide (a|cards|an additional)/.test(t) },
+    { k: "pomeranje jedinica", dt: "pomera jedinice", tt: "dobija nešto kad se jedinica pomeri",
+      d: (t) => /\[ganking\]|\bmove (a|another|up to \d|any number of) (friendly )?units?( of your| you control)?\b/.test(t) && !/move a unit (with|from a battlefield)/.test(t), t: (t) => /when(ever)? (i|a friendly unit|another friendly unit|you) moves?\b/.test(t) },
+    { k: "oprema (Equipment)", dt: "i sama je oprema", tt: "traži opremu", d: (t, c) => hasTag(c, "Equipment"), t: (t, c) => !hasTag(c, "Equipment") && /\[weaponmaster\]|equipment|equipped/.test(t) },
+    { k: "gear", dt: "donosi gear", tt: "koristi gear", d: (t, c) => c.type === "Gear" || /play (a|an|two|three|\d)[^.]*gear tokens?/.test(t), t: (t) => /friendly gear|your gear|gear you control|you play a gear|each gear|other gear/.test(t) && !/additional cost[^.]*gear/.test(t) },
+    { k: "spelovi", dt: "spel je", tt: "dobija nešto kad igraš spelove", d: (t, c) => c.type === "Spell", t: (t) => /when(ever)? you play (a|your|another)[^.]*spell|your spells|next spell|spells? you('ve)? play|return a spell from/.test(t) },
+    { k: "mnogo jedinica", dt: "brzo dodaje jedinice", tt: "vredi više što imaš više jedinica",
+      d: (t, c) => /play (a|an|two|three|four|\d)[^.]*unit tokens?/.test(t) || (c.type === "Unit" && c.e <= 2), t: (t) => /(your|other friendly|all friendly|your other) units\b|friendly units (have|get|enter)|each (other )?friendly unit|or more other friendly units/.test(t) },
+    { k: "Buff", dt: "daje Buff", tt: "koristi Buff", d: (t) => /\bbuff (a|me|another|it|them|up|your|each|friendly|this)|\[buff\]/.test(t), t: (t) => /\bbuffed\b|spend (a|my|\d|any)[^.]*buff|has a buff|have a buff/.test(t) },
+    { k: "XP", mora: true, dt: "donosi XP", tt: "troši ili traži XP", d: (t) => /\[hunt|gain \d+ xp/.test(t), t: (t) => /\[level|spend \d+ xp/.test(t) },
+    { k: "Stun", dt: "daje Stun", tt: "dobija nešto od Stun-a", d: (t) => /\[?\bstun\]? (a|an|it|up|each|that|all)/.test(t), t: (t) => /\bstunned\b|when you \[?stun/.test(t) },
+    { k: "Empower", dt: "ima Empower", tt: "koristi osnažene karte (Empower)", d: (t) => /\[empower\]/.test(t), t: (t) => /\bempower (something|a|another|up)|(other|another|friendly|your)[^.]{0,30}\[?empowered|(something|unit|card|you control) becomes? \[?empowered/.test(t) },
+    { k: "jedinice koje ginu", dt: "vredi i kad pogine", tt: "dobija nešto kad ti jedinica pogine", d: (t) => /\[deathknell\]|\[temporary\]/.test(t), t: (t) => /kill (a|another|one of your) friendly unit|when(ever)? (a|another|one or more)[^.]*friendly units?[^.]* dies?/.test(t) },
+    { k: "jake jedinice (5+ Might)", dt: "ima 5 ili više Might-a", tt: "traži jedinice sa 5 ili više Might-a", d: (t, c) => c.type === "Unit" && c.m >= 5, t: (t) => /\[mighty\]|5 :might: or more/.test(t) },
+    { k: "više karata u jednom potezu", m: 0.45, dt: "jeftina je", tt: "jača je kad u istom potezu odigraš još neku kartu", d: (t, c) => c.e != null && c.e <= 2 && isMain(c), t: (t) => /\[legion\]|cards? you've played this turn|played another card/.test(t) },
+  ];
+  // vrste koje tekst drugih karata pominje („Your Mechs…“)
+  for (const v of ["Mech", "Poro", "Dragon", "Cat", "Dog", "Bird", "Pirate", "Spirit", "Demon", "Fae", "Elite", "Trifarian", "Yordle", "Sentinel", "Spider"]) {
+    const re = new RegExp(`\\b${v}s?\\b`, "i"), tok = new RegExp(`play [^.]*\\b${v}s?\\b[^.]*token`, "i");
+    TEME.push({ k: `vrsta ${v}`, dt: `i sama je ${v}`, tt: `jača ili koristi vrstu ${v}`, d: (t, c) => hasTag(c, v) || tok.test(t), t: (t) => re.test(t.replace(/play [^.]*tokens?[^.]*/g, " ")) });
+  }
+  const TEME_C = new WeakMap(); // karta → { d, t: redni brojevi tema koje donosi / koristi, v: vrednost samog teksta i Might-a }
+  function temeOf(c) {
+    let r = TEME_C.get(c); if (r) return r;
+    const t = bareText(c), N = { a: 1, an: 1, two: 2, three: 3, four: 4 }, num = (s) => N[s] || +s || 1;
+    r = { d: [], t: [], v: 0 };
+    TEME.forEach((x, i) => { if (x.d(t, c)) r.d.push(i); if (x.t(t, c)) r.t.push(i); });
+    // gruba vrednost onoga što karta sama radi (vučenje, šteta, tokeni, ključne reči)
+    let v = 0; const each = (re, f) => { for (const m of t.matchAll(re)) v += f(m); };
+    each(/\bdraw (\d)/g, (m) => 0.35 * +m[1]); if (/(controller|each|they) draws? /.test(t)) v -= 0.35;
+    v += 0.15 * Math.max(0, ...[...t.matchAll(/deal (\d)/g)].map((m) => +m[1]));
+    if (!/(opponent|player|they)[^.]*discard/.test(t)) each(/(?<!when you )\bdiscard (a|\d)/g, (m) => -0.25 * num(m[1])); // odbacivanje je trošak, osim ako špil od njega ima koristi
+    each(/\[assault ?(\d?)\]/g, (m) => 0.12 * num(m[1])); each(/\[shield ?(\d?)\]/g, (m) => 0.1 * num(m[1]));
+    each(/\[(accelerate|deflect|ganking|ambush|hidden|stun|weaponmaster|tank|deathknell|repeat|quick-draw)[^\]]*\]/g, () => 0.18);
+    each(/play (an?|two|three|four) (?:ready )?(\d) (?::might:|might)[^.]*unit token/g, (m) => 0.25 * num(m[1]) * +m[2]);
+    each(/gold gear token/g, () => 0.25); each(/enters? ready/g, () => 0.3); each(/channel \d/g, () => 0.4); each(/\+(\d) (?::might:|might)/g, (m) => 0.1 * +m[1]);
+    if (/kill (a|an) (enemy )?unit|banish an enemy unit/.test(t)) v += 0.9; if (/(move|moves?) an enemy unit|return (a|an)[^.]*unit/.test(t)) v += 0.35;
+    if (/\[?buff\]? (up|a|me|another)/.test(t)) v += 0.25;
+    if (/as an additional cost to play (me|this), (return|kill|discard|recycle|spend)/.test(t)) v -= 0.8;
+    const body = c.type === "Unit" ? Math.max(-1.2, Math.min(0.8, 0.35 * ((c.m || 0) - (c.e || 0)))) : 0;
+    r.v = Math.min(1.4, v) + body - 0.12 * (c.p || 0) + 0.2 * (c.rar === "Epic" ? 2 : c.rar === "Rare" ? 1 : 0);
+    TEME_C.set(c, r); return r;
+  }
+  // odgovor na protivničku jedinicu: takva karta se menja samo drugom takvom, da špil ne ostane bez odgovora
+  const isAnswer = (c) => c.type !== "Unit" && /deal \d|deal its|deal damage|kill (it|an? (enemy )?unit|all|each)|banish it|return (a|an|it|up to)[^.]*(unit|owner's hand)|-\d+ (:might:|might)|\[?stun\]? (a|an|up|each)|move (an enemy|a) unit|choose a unit at a battlefield|a unit at a battlefield or a gear \[temporary\]/.test(bareText(c));
+  function deckThemes(leg, cards) { // koliko karata donosi (d) i koristi (t) svaku temu; ld / lt = isto za Legenda
+    const d = TEME.map(() => 0), t = TEME.map(() => 0);
+    for (const x of cards) { const k = temeOf(x.c); k.d.forEach((i) => (d[i] += x.q)); k.t.forEach((i) => (t[i] += x.q)); }
+    const l = temeOf(leg); // Legend je stalno u igri, pa se u oceni računa kao 4 karte
+    return { d, t, ld: new Set(l.d), lt: new Set(l.t) };
+  }
+  function fitOf(leg, c, th, self) { // { s: ocena, w: [{ i, n, v, uz }] } - self = 1 za kartu koja je već u špilu (ne broji samu sebe)
+    const x = temeOf(c), w = []; let s = 0, dead = false;
+    for (const i of x.t) {
+      const n = th.d[i] - (self && x.d.includes(i) ? 1 : 0), nw = n + (th.ld.has(i) ? 4 : 0), v = 1.5 * (TEME[i].m || 1) * Math.min(1, nw / 8);
+      if (nw < 3) { if (TEME[i].mora) dead = true; s -= 0.3; } else { s += v; w.push({ i, n, v, uz: "d" }); }
+    }
+    for (const i of x.d) { // što je nečega već mnogo, sledeća takva karta vredi manje
+      const n = th.t[i] - (self && x.t.includes(i) ? 1 : 0), nw = n + (th.lt.has(i) ? 4 : 0), v = 1.2 * (TEME[i].m || 1) * Math.min(1, nw / 6) * Math.min(1, 8 / Math.max(1, th.d[i]));
+      if (nw >= 2) { s += v; if (n >= 2 || th.lt.has(i)) w.push({ i, n, v, uz: "t", leg: th.lt.has(i) }); }
+    }
+    s = dead ? -0.6 : Math.min(2.6, s);
+    if (self && /with (my|this) name/.test(bareText(c))) s += 0.8; // računa na više primeraka iste karte
+    return { s: s + x.v + (hasTag(c, champOf(leg)) ? 1.2 : 0), w: dead ? [] : w.sort((a, b) => b.v - a.v) };
+  }
+  const IZM_MAX = 8, IZM_PRAG = 0.9; // najviše karata za zamenu; koliko nova mora da bude bolja (fabrički špil ima prednost)
+  const boughtDecks = () => SPILOVI.filter((s) => KUP && KUP[s.ime] > 0).flatMap((s) => s.spilovi.map((d) => ({ p: s.ime, ime: d.ime, n: KUP[s.ime], cards: prodDeckCards(d) })));
+  function deckChanges(deck, all) {
+    const leg = deck.cards.find((x) => x.c && isLegend(x.c))?.c; if (!leg || deck.cards.some((x) => !x.c)) return null;
+    const main = new Map(); for (const x of deck.cards) if (isMain(x.c)) main.set(x.c, (main.get(x.c) || 0) + x.q);
+    const orig = new Map(main), th = deckThemes(leg, [...main].map(([c, q]) => ({ c, q }))); // tema ostaje ona iz kutije, zamene je ne pomeraju
+    const held = new Map(); // primerci koje drže ostali kupljeni špilovi
+    for (const o of all) if (o.ime !== deck.ime || o.p !== deck.p) for (const x of o.cards) if (x.c && isMain(x.c)) { const h = held.get(x.c) || { q: 0, u: [] }; h.q += x.q * o.n; h.u.push(o.ime); held.set(x.c, h); }
+    const own = (c) => COLL[c.code] || 0, o0 = (c) => orig.get(c) || 0;
+    const loose = (c) => Math.max(0, own(c) - o0(c) * deck.n - (held.get(c)?.q || 0));
+    const sig = () => [...main].reduce((s, [c, q]) => s + (c.sup === "Signature" ? q : 0), 0);
+    const ins = DB.filter((c) => legalFor(leg, c) && own(c) > o0(c) && o0(c) < 3).map((c) => ({ c, f: fitOf(leg, c, th, 0), fr: loose(c) }));
+    const outs = [...main.keys()].filter((c) => !hasTag(c, champOf(leg)) && c.sup !== "Signature").map((c) => ({ c, f: fitOf(leg, c, th, 1) }));
+    const pairs = [];
+    for (const a of outs) for (const b of ins) {
+      if (a.c === b.c || (a.c.type === "Unit") !== (b.c.type === "Unit") || Math.abs((a.c.e || 0) - (b.c.e || 0)) > 1) continue;
+      if (isAnswer(a.c) && !isAnswer(b.c)) continue;
+      const g = b.f.s - a.f.s - (a.c.dom[0] !== b.c.dom[0] ? 0.15 : 0) - (b.fr ? 0 : 0.8);
+      const why = g >= IZM_PRAG ? whyIn(a.c, b.c, b.f) : [];
+      if (why.length) pairs.push({ a, b, g, why });
+    }
+    pairs.sort((x, y) => y.g - x.g);
+    const out = [], added = new Set(), removed = new Set(); let left = IZM_MAX;
+    for (const { a, b, why } of pairs) {
+      if (!left || added.has(a.c) || removed.has(b.c)) continue;
+      const max = /\[unique\]/.test(bareText(b.c)) ? 1 : b.c.sup === "Signature" ? Math.min(3, 3 - sig() + (main.get(b.c) || 0)) : 3;
+      const done = (main.get(b.c) || 0) - o0(b.c), n = Math.min(main.get(a.c) || 0, max - (main.get(b.c) || 0), (b.fr || own(b.c) - o0(b.c)) - done, left);
+      if (n < 1) continue;
+      main.set(a.c, main.get(a.c) - n); main.set(b.c, (main.get(b.c) || 0) + n); added.add(b.c); removed.add(a.c); left -= n;
+      out.push({ a: a.c, b: b.c, fa: a.f, fb: b.f, n, why, iz: b.fr ? [] : held.get(b.c)?.u || [] });
+    }
+    const teme = TEME.map((x, i) => ({ k: x.k, i, d: th.d[i], t: th.t[i], v: Math.min(th.d[i] + (th.ld.has(i) ? 4 : 0), 8) * Math.min(th.t[i] + (th.lt.has(i) ? 4 : 0), 6) * (x.m || 1) }))
+      .filter((x) => x.v >= 12 && !x.k.startsWith("više")).sort((x, y) => y.v - x.v).slice(0, 3);
+    return { leg, deck, out, teme, total: [...main.values()].reduce((s, q) => s + q, 0) };
+  }
+  // razlog zamene, rečima; prazno = nema šta da se kaže, pa se zamena i ne predlaže
+  const uzTemu = (w) => (w.n >= 3 || w.leg) && !(w.uz === "t" && TEME[w.i].m);
+  function whyIn(a, b, f) {
+    const out = [], seen = new Set(), t = bareText(b), ta = bareText(a);
+    for (const w of f.w) {
+      if (!uzTemu(w) || seen.has(w.i) || out.length > 1) continue; seen.add(w.i);
+      const u = `${w.n} ${kartaWord(w.n)}`, x = TEME[w.i];
+      const kome = w.n < 2 ? (w.uz === "d" ? "za to je tu tvoj Legend" : "to koristi tvoj Legend") : w.uz === "d" ? `u špilu ${pl(w.n, "je", "su", "je")} ${u} za to` : `u špilu ${u} to korist${pl(w.n, "i", "e", "i")}${w.leg ? ", a i Legend" : ""}`;
+      out.push(`${w.uz === "d" ? x.tt : x.dt} - ${kome}`);
+    }
+    if (b.type === "Unit" && (b.m || 0) > (a.m || 0) && (b.e || 0) <= (a.e || 0)) out.push(`Might ${b.m} umesto ${a.m || 0} za ${b.e === a.e ? "istu" : "manju"} energiju`);
+    if (out.length < 2 && /kill an enemy unit|banish an enemy unit/.test(t)) out.push("skida protivničku jedinicu");
+    if (out.length < 2 && /play (a|an|two|three|four) [^.]*unit token/.test(t) && !/unit token/.test(ta)) out.push("dodaje još jedinica na tablu");
+    if (out.length < 2 && /(^|[^a-z])draw \d/.test(t) && !/(^|[^a-z])draw \d/.test(ta)) out.push("vuče karte");
+    return out;
+  }
+  // Predlog špila: zamene za kupljen gotov špil sa ovim Legendom
+  function changesHTML(r, locs) {
+    const n = r.out.reduce((s, x) => s + x.n, 0);
+    const card = (c, q, sta) => `<button type="button" class="izm-card ${sta}" data-open="${esc(c.code)}" title="${esc(c.name)}">${c.img ? `<img loading="lazy" src="${esc(c.img)}" alt="" onerror="this.remove()">` : ""}<span><em>${sta === "van" ? "Izbaci" : "Ubaci"} ${q}×</em><b>${esc(c.name)}</b><small>${esc(c.code.toUpperCase())} · energija ${c.e ?? "-"}${c.type === "Unit" ? ` · Might ${c.m ?? 0}` : ""}</small></span></button>`;
+    return `<section class="izm"><h3>Predložene izmene za kupljeni špil „${esc(r.deck.ime)}“</h3>
+      <p class="hint">${esc(r.deck.p)}. ${r.out.length ? `Zamene od karata koje već imaš: ${n} ${kartaWord(n)} napolje, isto toliko unutra, pa špil ostaje na ${r.total}. Energija i broj jedinica ostaju približno isti.` : "Među kartama koje imaš nema nijedne koja bi ovaj špil jasno popravila. Ostavi ga kakav je."}</p>
+      ${r.teme.length ? `<div class="izm-teme"><span class="label">Na čemu špil počiva</span>${r.teme.map((x) => `<span class="izm-tema"><b>${esc(x.k)}</b> ${x.d} ${kartaWord(x.d)} donos${pl(x.d, "i", "e", "i")}, ${x.t} korist${pl(x.t, "i", "e", "i")}</span>`).join("")}</div>` : ""}
+      ${r.out.map((x) => { const l = locs.get(x.b.code) || []; return `<div class="izm-row">${card(x.a, x.n, "van")}<span class="izm-str" aria-hidden="true">→</span>${card(x.b, x.n, "unutra")}
+        <div class="izm-why"><p>${esc(cap(x.why.join("; ")))}.</p><p class="hint">${x.fa.w.some(uzTemu) ? "Stara karta se sa ostatkom špila slaže slabije." : "Za staru kartu program ne nalazi dobar par u špilu."}</p>
+          <p class="izm-gde">${l.length ? esc(fmtLoc(l)) : "Nije u albumima"}${x.iz.length ? `<span> · pripada i špilu ${esc(iList(x.iz))}, a slobodnih primeraka nemaš</span>` : ""}</p></div></div>`; }).join("")}
+      ${r.out.length ? `<p class="hint">Program ovo računa iz teksta karata i ne zna kako se špil ponaša u partiji. Uzmi predloge kao ideju, pa probaj po jednu ili dve zamene.</p>` : ""}</section>`;
   }
 
   function render() {
