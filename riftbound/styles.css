@@ -317,6 +317,10 @@ button, input, select { font: inherit; color: inherit; }
 .cd-stat { display: flex; flex-direction: column; gap: 6px; min-width: 92px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface2); }
 .cd-stat b { display: flex; align-items: center; gap: 7px; min-height: 26px; font: 700 22px var(--mono); }
 .cd-stat.own b { color: var(--brand-text); }
+.cd-ctl .btn { width: 30px; height: 30px; padding: 0; font: 800 17px/1 var(--mono); flex: none; }
+.cd-ctl span { min-width: 30px; text-align: center; }
+.cd-where { margin: -4px 0 0; font-size: 13.5px; font-weight: 600; color: var(--brand-text); }
+.cd-where:empty { display: none; }
 .cd-stat .ic-en { width: 26px; height: 26px; font-size: 14px; }
 .cd-stat .ic-might { width: 22px; height: 22px; }
 .cd-runes { display: inline-flex; gap: 1px; }

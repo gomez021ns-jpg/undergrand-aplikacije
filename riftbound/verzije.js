@@ -7,6 +7,11 @@
   const VERZIJE = [
     { datum: "2026-12-15",
       nove: [
+        "Karte se dodaju i iz albuma: klikni na kartu (i na onu koja fali), pa + ili − kod „Imaš“. Album se odmah preračuna i piše na kom su mestu svi primerci. Isto radi i svuda drugde gde se otvara prozor karte.",
+      ],
+      dorade: [] },
+    { datum: "2026-12-15",
+      nove: [
         "Proizvodi: kad upišeš da si kupio gotov špil, sve njegove karte se same dodaju u kolekciju. Ako ih već imaš, ne dodaju se drugi put, a „Vrati“ poništava dodavanje.",
       ],
       dorade: [

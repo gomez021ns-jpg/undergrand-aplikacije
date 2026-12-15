@@ -1310,14 +1310,57 @@
       <a href="https://www.tcgplayer.com/product/${encodeURIComponent(pid)}" target="_blank" rel="noopener">Pogledaj na TCGplayer-u ↗</a>`;
   }
 
+  // broj primeraka +/- (pločice u Mojoj kolekciji i prozor karte)
+  function changeQty(code, d) {
+    COLL[code] = Math.max(0, Math.min(999, (COLL[code] || 0) + d)); if (!COLL[code]) delete COLL[code];
+    saveColl();
+    const n = COLL[code] || 0;
+    // ista karta može da bude prikazana više puta (Kupljeni špil) - osveži svaku
+    for (const tile of document.querySelectorAll(`.tile[data-code="${CSS.escape(code)}"]`)) {
+      const nEl = tile.querySelector(".n"); if (!nEl) continue;
+      nEl.textContent = n; tile.classList.toggle("unowned", !n);
+      const img = tile.querySelector(".img"); let b = img.querySelector(".badge");
+      if (n) { if (!b) { b = document.createElement("span"); b.className = "badge"; img.append(b); } b.textContent = n; } else if (b) b.remove();
+    }
+  }
+  // Dodavanje iz prozora karte (korisnik 15. 12. 2026: „da može i u albumima da se dodaju karte kada klikneš na istu“).
+  // Album iza prozora se preračuna odmah (karta se istakne), a ostale kartice kad se prozor zatvori.
+  let cardCode = null, cardDirty = false;
+  const keepScroll = (fn) => { const y = window.scrollY; fn(); window.scrollTo({ top: y, behavior: "instant" }); };
+  function cardWhereHTML(code) { // gde je karta u albumima (samo dok je otvorena kartica Albumi)
+    if (state.tab !== "album" || !ALB_L) return "";
+    const list = ALB_L.entries.filter((e) => e.c.code === code), q = COLL[code] || 0;
+    if (!list.length) return "Nemaš je, pa u albumu nema mesto.";
+    if (list[0].miss) return `Nemaš je - čeka je ${esc(fmtLoc(list))}.`;
+    return `U albumima: ${esc(fmtLoc(list))}${q > list.length ? ` · još ${q - list.length} van albuma` : ""}`;
+  }
+  function cardQty(d) {
+    if (!cardCode) return;
+    changeQty(cardCode, d);
+    if (state.tab === "album") {
+      state.albHi = albumLayout().entries.findIndex((e) => e.c.code === cardCode);
+      keepScroll(renderAlbums);
+    } else cardDirty = true;
+    const n = COLL[cardCode] || 0;
+    $("#cd-n").textContent = n;
+    document.querySelector('#card-dlg [data-cd-d="-1"]').disabled = !n;
+    $("#cd-where").innerHTML = cardWhereHTML(cardCode);
+  }
   function openCard(code) {
     const c = BY.get(code); if (!c) return;
     let dlg = $("#card-dlg");
     if (!dlg) {
       dlg = document.createElement("dialog"); dlg.id = "card-dlg"; dlg.className = "card-dlg";
       dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
+      dlg.addEventListener("close", () => {
+        if (!dlg.open) cardCode = null; // „close“ ume da stigne kad je već otvorena sledeća karta
+        if (!cardDirty) return;
+        cardDirty = false;
+        if (state.tab === "add") keepScroll(renderAddResults); else if (state.tab !== "coll") keepScroll(render); // Moja kolekcija je već osvežena
+      });
       document.body.append(dlg);
     }
+    cardCode = c.code;
     const used = new Set();
     const text = cardTextHTML(c, used);
     const land = c.or === "landscape" || isBF(c);
@@ -1328,7 +1371,7 @@
       c.e != null && `<div class="cd-stat"><span class="label">Energija</span><b><span class="ic ic-en">${c.e}</span></b></div>`,
       c.p ? `<div class="cd-stat"><span class="label">Moć</span><b>${c.p}<span class="cd-runes">${rune.repeat(Math.min(c.p, 6))}</span></b></div>` : "",
       c.m != null && `<div class="cd-stat"><span class="label">Might</span><b><span class="ic ic-might">${SVG_MIGHT}</span>${c.m}</b></div>`,
-      `<div class="cd-stat own"><span class="label">Imaš</span><b>${COLL[c.code] || 0}</b></div>`,
+      `<div class="cd-stat own"><span class="label">Imaš</span><b class="cd-ctl"><button class="btn" type="button" data-cd-d="-1" aria-label="Jedna manje" title="Jedna manje" ${COLL[c.code] > 0 ? "" : "disabled"}>−</button><span id="cd-n">${COLL[c.code] || 0}</span><button class="btn" type="button" data-cd-d="1" aria-label="Dodaj jednu" title="Dodaj jednu u kolekciju">+</button></b></div>`,
     ].filter(Boolean).join("");
     const doms = c.dom.length ? c.dom.map((d) => `<span class="cd-dom"><i class="dot" style="background:${DCOL[d]}"></i>${d}</span>`).join("") : '<span class="cd-dom">Colorless</span>';
     dlg.innerHTML = `<div class="cd ${land ? "land" : ""}">
@@ -1337,6 +1380,7 @@
       <div class="cd-body">
         <div class="cd-head"><h3>${esc(c.name)}</h3><div class="cd-pills">${pills}</div></div>
         <div class="cd-stats">${stats}</div>
+        <p class="cd-where" id="cd-where">${cardWhereHTML(c.code)}</p>
         <div class="cd-doms">${doms}</div>
         ${text ? `<div class="cd-text">${text}</div>` : ""}
         ${c.fl ? `<p class="cd-flavor">„${esc(c.fl)}“</p>` : ""}
@@ -1383,19 +1427,10 @@
     if (t.dataset.leg) { state.legend = t.dataset.leg; renderDeck(); window.scrollTo({ top: 0 }); return; }
     if (t.dataset.dom) { state.dom.has(t.dataset.dom) ? state.dom.delete(t.dataset.dom) : state.dom.add(t.dataset.dom); state.limit = 120; renderColl(); return; }
     if (t.dataset.d) {
-      const code = t.closest(".tile").dataset.code;
-      COLL[code] = Math.max(0, (COLL[code] || 0) + +t.dataset.d); if (!COLL[code]) delete COLL[code];
-      saveColl();
-      const n = COLL[code] || 0;
-      // ista karta može da bude prikazana više puta (Kupljeni špil) - osveži svaku
-      for (const tile of document.querySelectorAll(`.tile[data-code="${CSS.escape(code)}"]`)) {
-        const nEl = tile.querySelector(".n"); if (!nEl) continue;
-        nEl.textContent = n; tile.classList.toggle("unowned", !n);
-        const img = tile.querySelector(".img"); let b = img.querySelector(".badge");
-        if (n) { if (!b) { b = document.createElement("span"); b.className = "badge"; img.append(b); } b.textContent = n; } else if (b) b.remove();
-      }
+      changeQty(t.closest(".tile").dataset.code, +t.dataset.d);
       return;
     }
+    if (t.dataset.cdD) { cardQty(+t.dataset.cdD); return; }
     if (t.dataset.open) { openCard(t.dataset.open); return; }
     if (t.dataset.findCard) { state.addQ = t.dataset.findCard; state.addSet = ""; state.addLimit = 30; state.tab = "add"; store.set(K_TAB, state.tab); render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (t.dataset.addCard) {
