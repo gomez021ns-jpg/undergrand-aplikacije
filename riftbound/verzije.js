@@ -5,6 +5,13 @@
 // Nov unos ide NA VRH liste: datum, `nove` (šta je novo) i `dorade` (dorade i ispravke); oznaka vrste se računa sama.
 (() => {
   const VERZIJE = [
+    { datum: "2026-12-15",
+      nove: [
+        "Proizvodi: kad upišeš da si kupio gotov špil, sve njegove karte se same dodaju u kolekciju. Ako ih već imaš, ne dodaju se drugi put, a „Vrati“ poništava dodavanje.",
+      ],
+      dorade: [
+        "Kod špila koji je ranije obeležen kao kupljen, a karte mu nisu u kolekciji, stoji dugme „Dodaj karte u kolekciju“.",
+      ] },
     { datum: "2026-12-14",
       nove: [
         "Nova kartica „Proizvodi“: svi Riftbound proizvodi koji se prodaju (gotovi špilovi, boosteri, bundle-ovi, kitovi), sa cenom sa TCGplayer-a, i šta si od toga kupio.",

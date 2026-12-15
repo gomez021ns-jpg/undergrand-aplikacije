@@ -1060,12 +1060,12 @@
     for (const n of Object.keys(KUP || {})) if (!seen.has(n)) out.push({ n, s: "", sl: "Ostalo", d: "" }); // upisano, a TCGplayer ga (više) nema
     return out;
   }
-  // status gotovih špilova: { st: "kupljeno" | "verovatno" | "delom" | "nemas", have, need, lacks }
+  // status gotovih špilova: { st: "kupljeno" | "verovatno" | "delom" | "nemas", have, need, lacks };
+  // za kupljene i bez = koliko kupljenih komada nema svoje karte u kolekciji (od 15. 12. 2026)
   function prodStatus(cat) {
     const pool = { ...COLL }, out = new Map();
     const take = (cards, n) => { for (let i = 0; i < n; i++) for (const x of cards) if (x.c) pool[x.c.code] = Math.max(0, (pool[x.c.code] || 0) - x.q); };
     const fixed = cat.filter((p) => p.fix).map((p) => ({ p, cards: p.fix.spilovi.flatMap(prodDeckCards) }));
-    for (const f of fixed) if (KUP[f.p.n] > 0) { take(f.cards, KUP[f.p.n]); out.set(f.p.n, { st: "kupljeno" }); }
     const cov = (cards) => {
       let have = 0, need = 0; const lacks = [];
       for (const x of cards) {
@@ -1076,7 +1076,13 @@
       return { have, need, lacks };
     };
     // najpotpuniji prvi: karte jednog prepoznatog špila ne mogu da „pokriju“ i drugi
-    const rest = fixed.filter((f) => !out.has(f.p.n)).map((f) => ({ ...f, k: cov(f.cards) })).sort((a, b) => b.k.have / b.k.need - a.k.have / a.k.need);
+    const best = (list) => list.map((f) => ({ ...f, k: cov(f.cards) })).sort((a, b) => b.k.have / b.k.need - a.k.have / a.k.need);
+    for (const f of best(fixed.filter((f) => KUP[f.p.n] > 0))) {
+      let bez = 0, k = null;
+      for (let i = 0; i < KUP[f.p.n]; i++) { k = cov(f.cards); if (k.need && k.have / k.need >= SPIL_PRAG) take(f.cards, 1); else { bez = KUP[f.p.n] - i; break; } }
+      out.set(f.p.n, { st: "kupljeno", bez, ...k });
+    }
+    const rest = best(fixed.filter((f) => !out.has(f.p.n)));
     for (const f of rest) {
       const k = cov(f.cards), r = k.need ? k.have / k.need : 0;
       const st = r >= SPIL_PRAG ? "verovatno" : r >= 0.5 ? "delom" : "nemas";
@@ -1084,6 +1090,31 @@
       out.set(f.p.n, { st, ...k });
     }
     return out;
+  }
+  // Kupljen špil upisuje svoje karte u kolekciju (korisnik 15. 12. 2026: „obeležio sam da sam kupio, ali karte se nisu
+  // pojavile“) - samo kad ih kolekcija već nema, da se špil čije su karte ranije unete ne upiše dvaput.
+  let prodUndo = null; // poslednji upis: { n, cards: [{code, q}], total, kup } - za „Vrati“ i za minus odmah posle plusa
+  const prodAllCards = (n) => { const f = SPILOVI.find((s) => s.ime === n); return f ? f.spilovi.flatMap(prodDeckCards) : []; };
+  function prodAddCards(n, kup) {
+    const cards = prodAllCards(n);
+    if (!cards.length || cards.some((x) => !x.c)) return false; // Radiance karte stižu tek sa cenama
+    for (const x of cards) COLL[x.c.code] = (COLL[x.c.code] || 0) + x.q;
+    prodUndo = { n, kup, cards: cards.map((x) => ({ code: x.c.code, q: x.q })), total: cards.reduce((a, x) => a + x.q, 0) };
+    saveColl();
+    return true;
+  }
+  function prodRemoveAdded() {
+    for (const x of prodUndo.cards) { COLL[x.code] = Math.max(0, (COLL[x.code] || 0) - x.q); if (!COLL[x.code]) delete COLL[x.code]; }
+    prodUndo = null;
+    saveColl();
+  }
+  function prodChange(n, d) {
+    const bez = () => prodStatus(prodCatalog()).get(n)?.bez || 0;
+    const before = bez();
+    if (d < 0 && prodUndo?.n === n && prodUndo.kup) prodRemoveAdded(); // pogrešan plus: vrati i karte
+    KUP[n] = Math.max(0, Math.min(999, (KUP[n] || 0) + d)); if (!KUP[n]) delete KUP[n];
+    prodSave();
+    if (d > 0 && bez() > before) prodAddCards(n, true);
   }
   function prodLoad(srv) { // srv = {kupljeno} sa servera ili null
     if (srv && srv.kupljeno && typeof srv.kupljeno === "object") KUP = srv.kupljeno;
@@ -1116,6 +1147,8 @@
       <div class="pr-main">
         <div class="pr-n"><b>${esc(p.n)}</b>${badge}${soon ? `<span class="pr-st soon">izlazi ${esc(datumSr(p.d))}</span>` : ""}</div>
         <div class="hint">${p.fix ? (decks.length > 1 ? `Gotovi špilovi: ${esc(iList(decks.map((d) => d.ime)))}` : "Gotov špil") + " - stalan spisak karata" : prodIsDeck(p) ? "Gotov špil - spisak karata još nije objavljen" : "Nasumičan sadržaj - upisuješ sam"}${v != null ? ` · <b>${usd(v)}</b>` : ""}${p.id ? ` · <a href="https://www.tcgplayer.com/product/${p.id}" target="_blank" rel="noopener">TCGplayer</a>` : ""}</div>
+        ${prodUndo?.n === p.n ? `<p class="pr-add ok"><b>U kolekciju je dodato ${prodUndo.total} ${kartaWord(prodUndo.total)}.</b> Ako su uz špil išli i boosteri, karte iz njih upiši u „Dodaj karte u kolekciju“. <button class="btn" type="button" data-kup-undo="1">Vrati</button></p>` : ""}
+        ${n && s?.bez ? `<p class="pr-add">Karte ${s.bez > 1 ? `za ${s.bez} kupljena komada` : decks.length > 1 ? "ovih špilova" : "ovog špila"} nisu u kolekciji (nalazim ${s.have} od ${s.need}, bez runa). ${prodAllCards(p.n).every((x) => x.c) ? `<button class="btn primary" type="button" data-kup-add="${esc(p.n)}">Dodaj karte u kolekciju (${prodAllCards(p.n).reduce((a, x) => a + x.q, 0)})</button>` : pricesErr ? "Podaci o kartama trenutno nisu dostupni." : "Učitavam podatke o kartama…"}</p>` : ""}
         ${s && s.st !== "kupljeno" && !n ? `${s.st === "verovatno" ? `<p class="hint">U kolekciji imaš ${s.have} od ${s.need} ${kartaWord(s.need)} ${decks.length > 1 ? "ovih špilova" : "ovog špila"} (bez runa), a nije upisan kao kupljen.</p>` : ""}
           ${s.lacks.length ? `<details class="pr-lacks"><summary>${s.st === "verovatno" ? "Koje karte ne nalazim" : decks.length > 1 ? "Šta ti fali iz ovih špilova" : "Šta ti fali iz ovog špila"} (${s.lacks.reduce((a, x) => a + x.n, 0)})</summary>
             <ul>${s.lacks.map((x) => `<li>${x.c ? `<button type="button" class="linkish" data-open="${esc(x.c.code)}">${esc(x.c.name)}</button>` : esc(x.code)} <code>${esc(x.code)}</code>${x.n > 1 ? ` ×${x.n}` : ""}</li>`).join("")}</ul></details>` : ""}` : ""}
@@ -1144,7 +1177,7 @@
     const fixShown = fixed.filter(want).sort((a, b) => setRank(a) - setRank(b) || a.n.localeCompare(b.n));
     $("#app").innerHTML = `<div class="prods">
       <section class="panel">
-        <div><h2>Proizvodi</h2><p class="hint">Šta si kupio i šta se još prodaje. Gotovi špilovi imaju uvek iste karte, pa se iz kolekcije vidi koje verovatno imaš; boosteri, bundle-ovi i kitovi su nasumični, pa njih upisuješ sam (+). Cene su sa TCGplayer-a, u dolarima.</p></div>
+        <div><h2>Proizvodi</h2><p class="hint">Šta si kupio i šta se još prodaje. Gotovi špilovi imaju uvek iste karte, pa se iz kolekcije vidi koje verovatno imaš; kad upišeš da si kupio špil (+), njegove karte se same dodaju u kolekciju ako ih već nema. Boosteri, bundle-ovi i kitovi su nasumični, pa karte iz njih upisuješ sam. Cene su sa TCGplayer-a, u dolarima.</p></div>
         <div class="collection-counts cv-counts">
           <div><strong>${nKup}</strong><span>${pl(nKup, "kupljen proizvod", "kupljena proizvoda", "kupljenih proizvoda")}${kupVal ? ` (danas oko ${usd(kupVal)})` : ""}</span></div>
           <div><strong>${ver.length}</strong><span>${pl(ver.length, "gotov špil verovatno imaš, a nije upisan", "gotova špila verovatno imaš, a nisu upisana", "gotovih špilova verovatno imaš, a nisu upisani")}</span></div>
@@ -1327,7 +1360,9 @@
   document.addEventListener("click", async (e) => {
     const t = e.target.closest("button,[data-open],[data-tab]"); if (!t) return;
     if (t.dataset.tab) { e.preventDefault(); state.tab = t.dataset.tab; store.set(K_TAB, state.tab); if (DB.length) render(); return; }
-    if (t.dataset.kup) { const n = t.dataset.kup; KUP[n] = Math.max(0, Math.min(999, (KUP[n] || 0) + +t.dataset.kd)); if (!KUP[n]) delete KUP[n]; prodSave(); renderProducts(); return; }
+    if (t.dataset.kup) { prodChange(t.dataset.kup, +t.dataset.kd); renderProducts(); return; }
+    if (t.dataset.kupAdd) { prodAddCards(t.dataset.kupAdd, false); renderProducts(); return; }
+    if (t.dataset.kupUndo) { if (prodUndo) { if (prodUndo.kup) prodChange(prodUndo.n, -1); else prodRemoveAdded(); } renderProducts(); return; }
     if (t.dataset.prodF) { state.prodF = t.dataset.prodF; renderProducts(); return; }
     if (t.dataset.cset) { state.cset = t.dataset.cset; state.crar = ""; state.climit = 60; renderCollector(); return; }
     if (t.id === "c-more") { state.climit += 60; renderCollector(); return; }

@@ -507,6 +507,8 @@ button, input, select { font: inherit; color: inherit; }
 .pr-st.kup { background: var(--brand); border-color: var(--brand); color: #1b1206; }
 .pr-st.ver { border-color: var(--brand); color: var(--brand-text); }
 .pr-st.soon { border-style: dashed; }
+.pr-add { margin: 4px 0 0; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pr-add.ok b { color: var(--brand-text); }
 .pr-ctl { display: flex; align-items: center; gap: 10px; }
 .pr-lacks summary { cursor: pointer; color: var(--brand-text); font-size: 13px; }
 .pr-lacks ul { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 24px; font-size: 13px; }
