@@ -242,6 +242,8 @@ button, input, select { font: inherit; color: inherit; }
 .tile .img { position: relative; aspect-ratio: 744/1039; border-radius: 9px; overflow: hidden; background: var(--img-bg); cursor: zoom-in; max-width: 100%; box-shadow: var(--shadow); }
 .tile.land .img { aspect-ratio: 1039/744; }
 .tile img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
+/* bojno polje čija je slika uspravna (klasa side, vidi „slike bojnih polja“ u app.js) - položi je */
+.tile.land .img img.side, .cd.land .cd-img img.side { position: absolute; top: 50%; left: 50%; width: calc(100% * 744 / 1039); height: calc(100% * 1039 / 744); max-width: none; max-height: none; margin: 0; transform: translate(-50%, -50%) rotate(90deg); }
 .tile.unowned img { filter: grayscale(.85) brightness(.6); }
 .tile .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; font-size: 13px; color: var(--muted); }
 .badge { position: absolute; z-index: 2; top: 6px; right: 6px; background: var(--brand); color: var(--brand-ink); font: 800 13px/1 var(--mono); padding: 5px 7px; border-radius: 6px; box-shadow: 0 2px 6px rgb(0 0 0 / .4); }
@@ -305,6 +307,7 @@ button, input, select { font: inherit; color: inherit; }
 .cd.land { grid-template-columns: 1fr; }
 .cd-img img { width: 100%; display: block; border-radius: 14px; box-shadow: 0 12px 32px rgb(0 0 0 / .35); }
 .cd.land .cd-img img { max-height: 44vh; width: auto; max-width: 100%; margin: 0 auto; }
+.cd.land .cd-img:has(img.side) { position: relative; aspect-ratio: 1039/744; width: min(100%, 44vh * 1039 / 744); margin: 0 auto; }
 .cd-x { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface2); color: var(--muted); font-size: 21px; line-height: 1; cursor: pointer; }
 .cd-x:hover { color: var(--text); border-color: var(--acc); }
 .cd-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -454,6 +457,7 @@ button, input, select { font: inherit; color: inherit; }
 .slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; z-index: 1; }
 /* bojno polje je položeno, pa se u džepu okrene uspravno */
 .slot.land img { inset: auto; top: 50%; left: 50%; width: calc(100% * 1039 / 744); height: calc(100% * 744 / 1039); transform: translate(-50%, -50%) rotate(90deg); }
+.slot.land img.side { top: 0; left: 0; width: 100%; height: 100%; transform: rotate(180deg); } /* slika je već uspravna; isti smer kao ostala polja */
 .slot.empty { cursor: default; background: var(--surface); border-style: dashed; opacity: .55; }
 .slot.miss { border: 1.5px dashed var(--brand); }
 .slot.miss img { opacity: .2; filter: grayscale(1); }

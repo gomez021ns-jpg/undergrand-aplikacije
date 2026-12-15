@@ -121,6 +121,7 @@
   let RC = []; // karte sa riftcodex-a (bez dopune)
   let EXTRA_N = 0;
   const TCG_TYPE = { "Champion Unit": ["Unit", "Champion"], "Signature Spell": ["Spell", "Signature"], "Signature Gear": ["Gear", "Signature"], "Signature Unit": ["Unit", "Signature"] };
+  const IMG_ALT = new Map(); // slika sa riftbound.gg → TCGplayer slika, ako prva ne postoji
   function extraCards() {
     const list = PRICES && PRICES.karte; if (!list || !list.length) return [];
     const codes = new Set(RC.map((c) => c.code)), names = new Set(RC.map((c) => nameKey(c.name)));
@@ -135,12 +136,15 @@
       const parts = String(k.t || "").split(";").map((x) => x.trim());
       const tx = String(k.tx || "").replace(/>\/(strong|em|b|i)>/gi, "</$1>"); // TCGplayer ponekad piše „:>/strong>“
       const [type, sup] = TCG_TYPE[parts[0]] || [parts[0] || "", parts.includes("Token") ? "Token" : ""];
+      // TCGplayer za neke karte nema sliku (ic = 0, npr. tokeni Mech // Buff, Mech // Recruit) - tada slika sa riftbound.gg (dotgg) po kodu;
+      // tako i za bojna polja: TCGplayer ih (Radiance) ima samo kao 286×400
+      const tcgImg = String(k.img || "").replace(/_200w\.jpg$/, "_in_1000x1000.jpg"), ggImg = `https://static.dotgg.gg/riftbound/cards/${k.s.toUpperCase()}-${first}.webp`;
+      if (k.ic !== 0 && type === "Battlefield" && tcgImg) IMG_ALT.set(ggImg, tcgImg);
       out.push({
         rid, code, pc: `${k.s}-${first}`.toUpperCase(), name: k.n, type, sup, rar: k.r || "",
         dom: String(k.d || "").split(";").map((x) => x.trim()).filter((d) => DOMAINS.includes(d)),
         e: num(k.e), m: num(k.m), p: num(k.p), txt: strip(tx), rich: tx ? `<p>${tx}</p>` : "", fl: strip(k.fl),
-        // TCGplayer za neke karte nema sliku (ic = 0, npr. tokeni Mech // Buff, Mech // Recruit) - tada slika sa riftbound.gg (dotgg) po kodu
-        set: k.s, setl: k.sl || k.s, img: k.ic === 0 ? `https://static.dotgg.gg/riftbound/cards/${k.s.toUpperCase()}-${first}.webp` : String(k.img || "").replace(/_200w\.jpg$/, "_in_1000x1000.jpg"),
+        set: k.s, setl: k.sl || k.s, img: k.ic === 0 || type === "Battlefield" ? ggImg : tcgImg,
         tags: String(k.tag || "").split(";").map((x) => x.trim()).filter(Boolean), or: type === "Battlefield" ? "landscape" : "portrait",
         alt: /\(/.test(k.n) || /\d[a-z]+$/i.test(first) || (total && +first > +total) || false, tp: String(k.id), src: "tcg",
       });
@@ -1399,6 +1403,18 @@
     }
     dlg.showModal();
   }
+
+  /* ============ slike bojnih polja ============ */
+  // Riftcodex slike bojnih polja su položene, a riftbound.gg i većina TCGplayer slika uspravne (okrenute za 90° ulevo).
+  // Zato se smer određuje po samoj slici: uspravna dobija klasu `side`, a styles.css je okrene kako treba na tom mestu.
+  document.addEventListener("load", (e) => {
+    const im = e.target; if (im.tagName !== "IMG" || !im.closest(".slot.land, .tile.land, .cd.land")) return;
+    im.classList.toggle("side", im.naturalHeight > im.naturalWidth);
+  }, true);
+  document.addEventListener("error", (e) => {
+    const im = e.target; if (im.tagName !== "IMG") return;
+    const alt = IMG_ALT.get(im.src); if (alt) { e.stopPropagation(); im.src = alt; } // pre onerror-a koji uklanja sliku
+  }, true);
 
   /* ============ događaji ============ */
   document.addEventListener("click", async (e) => {
